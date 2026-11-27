@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/hhkb/depth_v
 from stream_decode import decode_frame, Sample, Tracker
 from render import bar_rows, decay_peak, render_to_string
 from replay import encode_frame, load_replay, synthetic_demo
-from viewer import parse_poll
+from viewer import make_state, parse_poll
 
 
 def frame(travel, col=5, row=0, pressed=True, magic=0xA5, seq=7):
@@ -129,6 +129,33 @@ class PollParseTest(unittest.TestCase):
         self.assertEqual(pct.travel_pm, 420)
         self.assertFalse(pct.pressed)
         self.assertIsNone(parse_poll("garbage", "Travel: 1.680 mm"))
+
+    def test_released_label_without_press(self):
+        # id 20 reports the key with its state; the label must not wait for a press.
+        sample = parse_poll("C11 R3 (Released)", "Travel: 0.0%")
+        self.assertIsNotNone(sample)
+        self.assertFalse(sample.pressed)
+        self.assertEqual((sample.col, sample.row), (11, 3))
+        self.assertEqual(make_state(sample, 0, 0)["label"], "J")
+
+    def test_percent_to_pm_conversion(self):
+        # id 22 percent is a share of the 4 mm range: travel_pm = percent * 10.
+        self.assertEqual(parse_poll("C5 R0 (Pressed)", "Travel: 5.6%").travel_pm, 56)
+        self.assertEqual(parse_poll("C5 R0 (Pressed)", "Travel: 100%").travel_pm, 1000)
+        self.assertEqual(parse_poll("C5 R0 (Pressed)", "Travel: 0%").travel_pm, 0)
+        self.assertEqual(parse_poll("C5 R0 (Pressed)", "Travel: 5.67%").travel_pm, 57)
+
+    def test_act_pm_from_via_units(self):
+        # id 1 actuation is in VIA units: value 14 = 1.4 mm = 350 pm.
+        sample = parse_poll("C5 R0 (Pressed)", "Travel: 5.6%", act_pm=14 * 25)
+        self.assertEqual(sample.act_pm, 350)
+        self.assertEqual(make_state(sample, 56, 56)["act_pm"], 350)
+
+    def test_tracker_adopts_released_key(self):
+        tracker = Tracker()
+        tracker.update(parse_poll("C11 R3 (Released)", "Travel: 0.0%"))
+        self.assertEqual(tracker.active, (11, 3))
+        self.assertFalse(tracker.sample.pressed)
 
 
 if __name__ == "__main__":

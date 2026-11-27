@@ -54,9 +54,9 @@ class Tracker:
         if sample is None:
             return self.sample
         if self.active is None:
-            if sample.pressed:
-                self.active = (sample.col, sample.row)
-                self.sample = sample
+            # Adopt the first sample as-is: a released key still has a label.
+            self.active = (sample.col, sample.row)
+            self.sample = sample
             return self.sample
         if (sample.col, sample.row) == self.active:
             self.sample = sample

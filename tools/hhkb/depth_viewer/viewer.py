@@ -11,6 +11,7 @@ from render import ACT_PM, decay_peak, render_to_string
 from replay import load_replay, synthetic_demo
 from stream_decode import Sample, Tracker
 
+ID_ACTUATION = 1
 ID_DEBUG_FEED = 19
 ID_LAST_KEY = 20
 ID_RAW = 21
@@ -20,7 +21,7 @@ POLL_INTERVAL = 0.020  # firmware debug feed gate
 KEY_RE = re.compile(r"C(\d+) R(\d+) \((Pressed|Released)\)")
 RAW_RE = re.compile(r"Raw:(\d+) \(B:(\d+) P:(\d+)\)")
 TRAVEL_MM_RE = re.compile(r"Travel: (\d+)\.(\d{3}) mm")
-TRAVEL_PCT_RE = re.compile(r"Travel: (\d+)\.(\d)%")
+TRAVEL_PCT_RE = re.compile(r"Travel: (\d+(?:\.\d+)?)%")
 
 HIDE_CURSOR = "\x1b[?25l"
 SHOW_CURSOR = "\x1b[?25h"
@@ -28,7 +29,7 @@ CURSOR_HOME = "\x1b[H"
 CLEAR_END = "\x1b[J"
 
 
-def parse_poll(key_str, travel_str, seq=0):
+def parse_poll(key_str, travel_str, seq=0, act_pm=ACT_PM):
     """Build a Sample from the id 20 and id 22 strings."""
     key = KEY_RE.search(key_str or "")
     if key is None:
@@ -42,7 +43,8 @@ def parse_poll(key_str, travel_str, seq=0):
         pct = TRAVEL_PCT_RE.search(travel_str or "")
         if pct is None:
             return None
-        travel_pm = (int(pct.group(1)) * 10) + int(pct.group(2))
+        # id 22 percent is a share of the full 4 mm range: pm = percent * 10.
+        travel_pm = int(round(float(pct.group(1)) * 10))
     return Sample(
         magic_ok=True,
         ver=1,
@@ -51,7 +53,7 @@ def parse_poll(key_str, travel_str, seq=0):
         row=row,
         raw=0,
         travel_pm=max(0, min(1000, travel_pm)),
-        act_pm=ACT_PM,
+        act_pm=act_pm,
         seq=seq,
     )
 
@@ -74,10 +76,13 @@ def run_poll(args):
     original = via_hid.get(handle, ID_DEBUG_FEED)
     if original != 1:
         via_hid.set(handle, ID_DEBUG_FEED, 1)
+    # id 1 is the actuation point in VIA units (0.1 mm); 14 = 1.4 mm = 350 pm.
+    act_pm = via_hid.get(handle, ID_ACTUATION) * 25
     tracker = Tracker()
     travel = 0.0
     peak = 0.0
     target = 0
+    sample = None
     last_poll = 0.0
     seq = 0
     try:
@@ -88,7 +93,7 @@ def run_poll(args):
                 key_str = via_hid.get_str(handle, ID_LAST_KEY)
                 raw_str = via_hid.get_str(handle, ID_RAW)
                 travel_str = via_hid.get_str(handle, ID_TRAVEL)
-                sample = parse_poll(key_str, travel_str, seq)
+                sample = parse_poll(key_str, travel_str, seq, act_pm)
                 seq = (seq + 1) & 0xFF
                 if sample is not None:
                     raw = RAW_RE.search(raw_str or "")
@@ -98,7 +103,9 @@ def run_poll(args):
                     target = sample.travel_pm
             travel += (target - travel) * 0.35
             peak = decay_peak(peak, travel)
-            state = make_state(tracker.sample, int(round(travel)), int(round(peak)))
+            # The id 20 label maps through keymap_labels right away: no press
+            # is required to show the key name, released keys included.
+            state = make_state(sample, int(round(travel)), int(round(peak)))
             sys.stdout.write(CURSOR_HOME + render_to_string(state, args.height) + CLEAR_END)
             sys.stdout.flush()
             if args.seconds is not None and started - START >= args.seconds:
