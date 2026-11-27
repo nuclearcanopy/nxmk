@@ -16,6 +16,8 @@ ID_DEBUG_FEED = 19
 ID_LAST_KEY = 20
 ID_RAW = 21
 ID_TRAVEL = 22
+ID_STREAM_ENABLE = 40
+ID_STREAM_CAP = 41
 
 POLL_INTERVAL = 0.020  # firmware debug feed gate
 KEY_RE = re.compile(r"C(\d+) R(\d+) \((Pressed|Released)\)")
@@ -69,10 +71,11 @@ def make_state(sample, travel_pm, peak_pm):
     }
 
 
-def run_poll(args):
+def run_poll(args, handle=None):
     import via_hid
 
-    handle = via_hid.open_via()
+    if handle is None:
+        handle = via_hid.open_via()
     original = via_hid.get(handle, ID_DEBUG_FEED)
     if original != 1:
         via_hid.set(handle, ID_DEBUG_FEED, 1)
@@ -118,6 +121,39 @@ def run_poll(args):
             via_hid.set(handle, ID_DEBUG_FEED, original)
 
 
+def run_stream_hid(args, handle=None):
+    """Live 500 Hz stream backend: frames drive the bar without interpolation."""
+    import via_hid
+
+    if handle is None:
+        handle = via_hid.open_via()
+    tracker = Tracker()
+    peak = 0.0
+    current = None
+    travel = 0
+    last_draw = 0.0
+    try:
+        via_hid.set(handle, ID_STREAM_ENABLE, 1)
+        while True:
+            started = time.monotonic()
+            result = via_hid.read_dispatch(handle, 20)
+            if isinstance(result, Sample):
+                tracker.update(result)
+                current = tracker.sample
+                travel = current.travel_pm if current is not None else 0
+                peak = max(peak, travel)
+            if started - last_draw >= 1.0 / args.fps:
+                last_draw = started
+                peak = decay_peak(peak, travel)
+                state = make_state(current, travel, int(round(peak)))
+                sys.stdout.write(CURSOR_HOME + render_to_string(state, args.height) + CLEAR_END)
+                sys.stdout.flush()
+            if args.seconds is not None and started - START >= args.seconds:
+                break
+    finally:
+        via_hid.set(handle, ID_STREAM_ENABLE, 0)
+
+
 def run_stream(args, samples):
     tracker = Tracker()
     peak = 0.0
@@ -143,7 +179,10 @@ START = time.monotonic()
 def main(argv=None):
     global START
     parser = argparse.ArgumentParser(description="HHKB analog depth viewer")
-    parser.add_argument("--backend", choices=("poll", "replay", "demo"), default="poll")
+    parser.add_argument("--backend", choices=("poll", "stream", "auto", "replay", "demo"),
+                        default="poll",
+                        help="poll: VIA id polling, stream: 500 Hz depth frames, "
+                             "auto: probe id 41 and pick stream when available")
     parser.add_argument("--replay", metavar="FILE", help="jsonl replay file for --backend replay")
     parser.add_argument("--height", type=int, default=24, help="bar height in rows (default 24)")
     parser.add_argument("--fps", type=float, default=60.0, help="redraw rate (default 60)")
@@ -157,8 +196,20 @@ def main(argv=None):
     sys.stdout.write(HIDE_CURSOR)
     sys.stdout.flush()
     try:
-        if args.backend == "poll":
-            run_poll(args)
+        if args.backend in ("poll", "stream", "auto"):
+            import via_hid
+
+            handle = via_hid.open_via()
+            backend = args.backend
+            if backend == "auto":
+                try:
+                    backend = "stream" if via_hid.get(handle, ID_STREAM_CAP) == 1 else "poll"
+                except Exception:
+                    backend = "poll"
+            if backend == "stream":
+                run_stream_hid(args, handle)
+            else:
+                run_poll(args, handle)
         elif args.backend == "replay":
             run_stream(args, load_replay(args.replay))
         else:

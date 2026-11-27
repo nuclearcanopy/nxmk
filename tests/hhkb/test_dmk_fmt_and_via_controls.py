@@ -87,6 +87,9 @@ bool sof_lock_enabled(void) { return s_sof; }
 bool sof_lock_set_enabled(bool e) { s_sof = e; return true; }
 bool hhkb_get_debug_flag(uint8_t m) { return (s_dbg_flags & m) != 0; }
 void hhkb_set_debug_flag(uint8_t m, bool e) { if (e) s_dbg_flags |= m; else s_dbg_flags &= ~m; }
+static bool s_stream;
+bool hhkb_stream_enabled(void) { return s_stream; }
+void hhkb_stream_set_enabled(bool e) { s_stream = e; }
 bool ec_curve_set(uint8_t id, uint8_t v) { ec_curve_settings[id - EC_CURVE_ENABLE] = v; return true; }
 const char *hhkb_compact_status(void) { return "Saved (compressed)"; }
 void hhkb_get_cal_status_str(char *b, size_t n) { strncpy(b, "Cal OK", n); b[n - 1] = '\0'; }
@@ -140,8 +143,20 @@ int main(void) {
     assert(call(0x08, EC_CURVE_STATUS, 0, resp) && strcmp((char *)&resp[3], "Curve OK") == 0);
     assert(!call(0x07, 12, 1, resp) && !call(0x07, 28, 1, resp) && !call(0x07, 26, 1, resp));
 
+    // Depth stream (ids 40/41): RAM-only enable, capability probe read-only.
+    assert(call(0x08, 40, 0, resp) && resp[3] == 0);
+    unsigned dirty_before = s_dirty;
+    assert(call(0x07, 40, 1, resp) && s_dirty == dirty_before);
+    assert(call(0x08, 40, 0, resp) && resp[3] == 1);
+    assert(call(0x08, 41, 0, resp) && resp[3] == 1);
+    assert(!call(0x07, 41, 1, resp) && s_dirty == dirty_before);
+    assert(!call(0x07, 40, 2, resp));
+    assert(call(0x08, 40, 0, resp) && resp[3] == 1);
+    assert(call(0x07, 40, 0, resp) && s_dirty == dirty_before);
+    assert(call(0x08, 40, 0, resp) && resp[3] == 0);
+
     // nxmk: former radio-related value IDs are not handled.
-    for (unsigned id = 40; id <= 56; ++id) {
+    for (unsigned id = 42; id <= 56; ++id) {
         assert(!call(0x08, id, 0, resp) && !call(0x07, id, 1, resp));
     }
 

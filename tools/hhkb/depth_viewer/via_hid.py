@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import hid
 
+from stream_decode import MAGIC, decode_frame
+
 DMK_VID = 0xCAFE
 DMK_PID = 0x4014
 VIA_USAGE_PAGE = 0xFF60
@@ -41,13 +43,26 @@ def open_via():
     return handle
 
 
+def read_dispatch(handle, timeout_ms=1000):
+    """Read one IN report: byte 0 0xA5 is a depth stream frame (Sample),
+    anything else is a VIA response echo (bytes)."""
+    data = bytes(handle.read(IN_REPORT_SIZE, timeout_ms))
+    if data and data[0] == MAGIC:
+        return decode_frame(data)
+    return data
+
+
 def _exchange(handle, command, value_id, value=0, timeout_ms=1000):
     request = bytes([command, CHANNEL, value_id, value])
     packet = request + b"\x00" * (REPORT_SIZE - len(request))
     written = handle.write(b"\x00" + packet)
     if written not in (len(packet), len(packet) + 1):
         raise RuntimeError(f"short HID write: {written} bytes")
-    response = bytes(handle.read(IN_REPORT_SIZE, timeout_ms))
+    response = read_dispatch(handle, timeout_ms)
+    while not isinstance(response, (bytes, bytearray)):
+        # A depth stream frame (or a corrupt one) shares the IN endpoint;
+        # skip it, the VIA echo is still owed.
+        response = read_dispatch(handle, timeout_ms)
     if len(response) < 4:
         raise RuntimeError(f"short HID read: {len(response)} bytes")
     if response[0:3] != request[0:3]:

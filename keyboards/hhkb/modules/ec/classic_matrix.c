@@ -2,6 +2,7 @@
 #include "layers.h"
 #include "ec_settings.h"
 #include "ec_curve.h"
+#include "depth_stream.h"
 #include "rapid_trigger.h"
 #include "scan_cache.h"
 #if HHKB_RT_KEYMASK
@@ -178,7 +179,7 @@ bool scan_process_pending(scan_pending_t *pending, const rt_scan_cfg_t *scan,
 
 static inline __attribute__((always_inline))
 void scan_report_pending(const scan_pending_t *pending, bool capture, bool calibrating,
-                         bool debug, bool *capture_failed) {
+                         bool debug, bool stream, bool *capture_failed) {
     if (!pending->valid) return;
     if (pending->raw == UINT16_MAX) {
         if (capture) *capture_failed = true;
@@ -190,6 +191,8 @@ void scan_report_pending(const scan_pending_t *pending, bool capture, bool calib
     }
     if (__builtin_expect(debug, 0))
         hhkb_debug_feed_sample(pending->col, pending->row, pending->raw, pending->travel, pending->pressed);
+    if (__builtin_expect(stream, 0))
+        hhkb_stream_feed(pending->col, pending->row, pending->raw, pending->travel, pending->pressed);
 }
 
 void hhkb_matrix_hardware_init(void) {
@@ -360,11 +363,19 @@ bool hhkb_matrix_scan_raw(matrix_row_t current_matrix[]) {
 #endif
     static TickType_t last_debug_sample;
     bool debug_topre = hhkb_get_debug_flag(DEBUG_FLAG_TOPRE);
+    TickType_t now = xTaskGetTickCount();
     if (debug_topre) {
-        TickType_t now = xTaskGetTickCount();
         debug_topre = (TickType_t)(now - last_debug_sample) >= pdMS_TO_TICKS(20);
         if (debug_topre) last_debug_sample = now;
     }
+    // Depth stream gate: 500 Hz, plus the escape hatch s_prev_changed so a
+    // fed pass follows immediately after any press or release.
+    static TickType_t last_stream_sample;
+    static bool s_prev_changed;
+    bool stream_due = ((TickType_t)(now - last_stream_sample)) >= pdMS_TO_TICKS(2);
+    bool stream_tick = hhkb_stream_enabled() && (stream_due || s_prev_changed);
+    if (stream_due) last_stream_sample = now;
+    bool feed_travel = debug_topre || stream_tick;
     rt_scan_cfg_t prepared;
     rt_prepare_scan(&prepared, &scan_cfg, curve);
 #if HHKB_RT_KEYMASK
@@ -381,6 +392,7 @@ bool hhkb_matrix_scan_raw(matrix_row_t current_matrix[]) {
     uint8_t lock_rate = hhkb_get_effective_scan_rate();
     uint8_t lock_n = lock_scans[lock_rate > 6 ? 6 : lock_rate];
 
+    if (stream_tick) hhkb_stream_pass_begin(prepared.cfg.act_pm);
     for (uint8_t col = 0; col < MATRIX_COLS; col++) {
         if (col == 8) {
             GPIOC->BRR  = (1U << 6);
@@ -395,13 +407,14 @@ bool hhkb_matrix_scan_raw(matrix_row_t current_matrix[]) {
             // settle_start is captured right after row release / mux selection,
             // so waiting 4 us since settle_start guarantees >=2 us of discharge.
             GPIOC->BSRR = (1U << 8);
-            if (__builtin_expect(debug_topre, 0)) scan_prepare_pending(&pending, &prepared, true);
+            if (__builtin_expect(feed_travel, 0)) scan_prepare_pending(&pending, &prepared, feed_travel);
             changed |= scan_process_pending(&pending, &prepared,
 #if HHKB_RT_KEYMASK
                                             &classic_prepared, &snapshot.mask,
 #endif
                                             current_matrix, lock_n);
-            if (__builtin_expect(debug_topre, 0)) scan_report_pending(&pending, false, false, true, &capture_failed);
+            if (__builtin_expect(feed_travel, 0))
+                scan_report_pending(&pending, false, false, debug_topre, stream_tick, &capture_failed);
             scan_wait_since(settle_start, 4);
 
             uint32_t saved_primask = __get_PRIMASK();
@@ -442,13 +455,16 @@ bool hhkb_matrix_scan_raw(matrix_row_t current_matrix[]) {
     }
 
     // Flush the last key in this pass; no sample is deferred to the next scan.
-    scan_prepare_pending(&pending, &prepared, debug_topre);
+    scan_prepare_pending(&pending, &prepared, feed_travel);
     changed |= scan_process_pending(&pending, &prepared,
 #if HHKB_RT_KEYMASK
                                     &classic_prepared, &snapshot.mask,
 #endif
                                     current_matrix, lock_n);
-    scan_report_pending(&pending, false, false, debug_topre, &capture_failed);
+    scan_report_pending(&pending, false, false, debug_topre, stream_tick, &capture_failed);
+    if (stream_tick) hhkb_stream_pass_end();
+    // After the flush so the escape hatch covers the last key of the pass too.
+    s_prev_changed = changed;
 
     // Disable OpAmp
     GPIOC->BRR = (1U << 7);
@@ -460,7 +476,7 @@ bool hhkb_matrix_scan_raw(matrix_row_t current_matrix[]) {
                 if (keyboard_get_flat_key_index(row, col) < 0) continue;
                 scan_pending_t sample = {.raw = s_cal_samples[col][row], .col = col,
                                          .row = row, .valid = true};
-                scan_report_pending(&sample, capture, true, false, &capture_failed);
+                scan_report_pending(&sample, capture, true, false, false, &capture_failed);
             }
         }
     }
