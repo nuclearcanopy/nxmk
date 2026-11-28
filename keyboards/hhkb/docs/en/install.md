@@ -1,116 +1,134 @@
-**Documentation:** [Install](install.md) • [Backup & restore](backup-restore.md) • [Build](build.md) • [Config](config.md) • [VIA & debug](via-debug.md)
+**Language:** [English](install.md) | [Русский](../ru/install.md)
+
+**Documentation:** [Install](install.md) • [Backup & restore](backup-restore.md) • [Build](build.md) • [Config](config.md) • [Models](models.md) • [VIA & Debug](via-debug.md)
 
 # Install
 
-nxmk runs from Flash Bank 2 (`0x08010000-0x0801FFFF`) of the Hybrid's STM32L072.
-The factory Bank 1 updater stays in place and is the install path. Keep a
-[full backup](backup-restore.md) before the first flash.
+> [!WARNING]
+> Any firmware flashing by any method is performed entirely at your own risk. The author accepts no responsibility whatsoever for any keyboard damage, bricked devices, data loss, or other consequences.
 
-The Hybrid update file (`.hfb`) is a composite container: a 64 KiB STM32 image
-followed by the factory payload for the board's second chip. That payload is
-proprietary and is not in this repository, so you build the `.hfb` locally by
-patching your own copy of the official PFU file. The patcher replaces only the
-STM32 image and recomputes the CRCs; the rest of the container is kept
-unchanged.
+> [!WARNING]
+> Prebuilt Hybrid HFB images cannot be distributed directly because they contain proprietary Nordic Bluetooth firmware. Download the official PFU update and patch it locally with the open STM32 binary using the [HTML patcher](build.md#hybrid-local-patching) or Python patcher. See [Why Firmware Patching Is Required for Hybrid](build.md#why-hybrid-patching-is-required).
 
-## 1. Build or obtain the STM32 binary
+> [!TIP]
+> **Recommended initial key calibration after first flashing:**
+> While the firmware includes robust default capacitive baseline thresholds, it is strongly recommended to calibrate all keys (60 keys for ANSI or 69 for JIS) after initial flashing to match your specific PCB and conical spring tolerances. Step-by-step instructions and visual verification via the _Key Tester_ (_Test Matrix_) tab are provided in the [VIA guide](via-debug.md#key-calibration-process).
 
-See [Build](build.md). The result is `build/hhkb-script/nxmk_hhkb_stm32l072.bin`.
-The CI workflow also uploads it as `nxmk-hhkb-hybrid-ansi.bin` together with
-`hhkb.html` and `via.json` (`.github/workflows/build_test.yml`).
+## Before flashing
 
-## 2. Patch the official Hybrid ANSI update
+Download the prebuilt files from [GitHub Releases](https://github.com/aroum/dmk/releases) or build the firmware for your model:
 
-Download the official ANSI update `HHKB800_FW_A048.hfb` from the
-[HHKB download page](https://happyhackingkb.com/download/). The patcher accepts
-only the file with SHA-256
-`635b995eb5a15aa50c2cedc60da7d8998fcca8285a09d41d984c07fffcaf9d43`.
+- **Classic (ANSI):** ready `.hfb` container `AHHX01` (A4.50)
+- **Classic Type-S (ANSI):** ready `.hfb` container `AHHS01` (A8.50)
+- **Classic Type-S (JIS):** ready `.hfb` container `AHKS01` (A9.50)
+- **Hybrid (ANSI / JIS):** locally patched container `AHUX01` (A0.50) or `AHJX01` (A2.50), generated via the [HTML patcher](../../../../tools/hhkb/hhkb.html) or `patch_hybrid_hfb.py` from the STM32 binary and the official PFU update.
 
-Python:
+### Required: Download `via.json`
 
-```bash
-mkdir -p keyboards/hhkb/local
-# put the unmodified HHKB800_FW_A048.hfb in keyboards/hhkb/local/
-python3 tools/hhkb/patch_hybrid_hfb.py \
-  build/hhkb-script/nxmk_hhkb_stm32l072.bin \
-  keyboards/hhkb/local/HHKB800_FW_A048.hfb \
-  keyboards/hhkb/local/nxmk_hybrid.hfb
-```
+Be sure to download [via.json](../../via.json) alongside your firmware. It is required to configure keymaps, Rapid Trigger thresholds, capacitive calibration, and debugging options through the [VIA web app](https://www.usevia.app/) (under the _Settings_ $\to$ _Design_ tab).
 
-The output path must not exist (the script refuses to overwrite) and must end
-in `.hfb`. The output container is model `AHUX01`, version `A0.50`.
+The installation and flashing procedure itself is identical for both Classic and Hybrid models: you flash the prepared `.hfb` container using any of the supported methods:
 
-Browser: open [`tools/hhkb/hhkb.html`](../../../../tools/hhkb/hhkb.html) locally
-in Chrome or Edge, use the **Hybrid patching** tab, select the official HFB and
-the nxmk `.bin`, and click **Patch and download**. The page checks the stock
-file's CRCs, version and SHA-256 and the binary's embedded model/version
-metadata (`DMKHHKB1|<model>|<version>|END`, defined in
-`platforms/stm32l072/platform.c`). Processing is local.
+1. **[HHKB Keymap Tool](#install-through-hhkb-keymap-tool)** (Official PFU updater)
+2. **[DMK Flasher (`hhkb_flasher.py`)](#install-with-the-dmk-flasher)** (Cross-platform Python CLI)
+3. **[Browser Flashing (HTML / WebHID)](#install-via-browser-webhid)** (Directly in Chrome/Edge using `hhkb.html`)
+4. **[DFU and SWD](#dfu-and-swd)** (Hardware recovery / programming)
 
-> `patch_hybrid_hfb.py --stm32-only` builds an experimental Hybrid container
-> with a deliberately invalid blank radio image. It is not part of the
-> supported install flow and is not documented here.
+Keep a [full backup](backup-restore.md) before the first update (Flash + EEPROM for STM32, and Flash + UICR for Nordic nRF52832 on Hybrid).
 
-Do not commit or redistribute the patched `.hfb`: it contains the vendor
-payload.
+DMK occupies Flash Bank 2 (`0x08010000–0x0801FFFF`). The original Bank 1 updater remains in place and provides the PFU update interface.
 
-## 3. Get the keyboard into the Bank 1 updater
+DMK uses a different USB identity, so Keymap Tool cannot flash it directly. If DMK is already installed, first return to the stock Bank 1 updater.
 
-- **Running the stock firmware:** the PFU update interface is already
-  available. Do not use SW6.
-- **Running nxmk:** nxmk has a different USB identity (`cafe:4014`), so the
-  PFU tools cannot see it. With the keyboard unplugged, set SW6 ON, connect
-  USB, and return SW6 to OFF once the Bank 1 device appears. This invalidates
-  Bank 2 (erases its first 128-byte page); see
-  [SW6 recovery](backup-restore.md#sw6-recovery). Keep SW5 OFF unless you also
-  want the nxmk EEPROM records erased.
+With the keyboard powered off, set SW6 to ON, connect power, and return SW6 to OFF after Bank 1 starts. This recovery action erases the first 128-byte page of Bank 2. See [SW6 recovery](backup-restore.md#sw6-recovery) for the detailed description of this irreversible transition to Bank 1. Then flash the generated `.hfb` with the official updater and reconnect the keyboard after it completes.
 
-> Keep SW6 OFF during normal use and while flashing.
+> **Dev: keep SW5 OFF when using SW6 for a normal update.** SW5+SW6 ON also [erases recognized DMK EEPROM settings](backup-restore.md#sw5--sw6-erase-dmk-settings-and-enter-bank-1-dev). Factory calibration and PFU Bluetooth records are preserved. With SW6 OFF (including both switches OFF), neither recovery nor EEPROM erasure is triggered, regardless of SW5. For either recovery mode, remove all power first (including Hybrid batteries) and wait for Bank 1 USB detection before switching SW6 back OFF.
 
-## 4. Flash the `.hfb`
+If the keyboard is currently running the original PFU firmware, its PFU update interface is already available: do **not** use SW6.
 
-### Python flasher
+**Hybrid, without SW6.** Hybrid images built with `HHKB_PFU_CHANNEL` (the default) keep the stock vendor interface (UsagePage `0xFF00`, Usage `0x01`, 64-byte reports) under DMK's own VID/PID. It answers `0x02` with the identity the factory wrote to EEPROM (model, revision, serial) and DMK's version `A0.00`, and on `0xE0` hands over to the stock Bank 1 updater exactly as PFU firmware does: no page is erased, and Bank 1 takes the update. The DMK flasher below finds it, so a running DMK Hybrid can be updated (or returned to stock) with no switch. Keymap Tool looks only for PFU's VID and does not see it. Every other PFU command is refused: the keymap and settings stay DMK's.
 
-`tools/hhkb/hhkb_flasher.py` talks to the PFU raw HID update interface
-(VID `0x04FE`, usage page `0xFF00`, usage `0x01`) using the `E0`-`E3`
-commands.
+> [!WARNING]
+> Make sure SW6 is OFF before flashing.
+
+**Paranoid Mode (`SW1 = ON`).** When `SW1` is set to `ON` at boot, DMK disables the VIA/Vial (`0xFF60`), Debug Console (`0xFF31`), and PFU update (`0xFF00`) USB interfaces and skips their background tasks, exposing only the standard keyboard HID interface. Switching `SW1` requires a reboot / USB replug to take effect. Set `SW1` to `OFF` before using VIA, Vial, or the PFU channel.
+
+## Install through HHKB Keymap Tool
+
+Download [HHKB Keymap Tool from the official website](https://happyhackingkb.com/download/).
+
+Open the matching `.hfb` in HHKB Keymap Tool and complete the normal update.
+
+After a successful DMK update, Keymap Tool displays the following message:
+
+> An error occurred during writing to HHKB. Check the connection with HHKB and try again. You cannot write anything to HHKB while pressing a key.
+
+This is expected and does **not** mean that the update failed. At this point Bank 1 has written Bank 2 and transfers execution to DMK. DMK then reconnects with its own USB VID/PID, which the PFU Keymap Tool does not recognize, so the tool reports that its original PFU device disappeared.
+
+## Install with the DMK flasher
+
+You do not need the official Keymap Tool. `tools/hhkb/hhkb_flasher.py` talks to the PFU Raw HID update interface (VID `0x04FE`, UsagePage `0xFF00`, Usage `0x01`) exposed by Bank 1 and provides a cross-platform alternative for Linux, macOS, and Windows. Stock firmware already exposes this interface, and so does a running DMK Hybrid image with `HHKB_PFU_CHANNEL` (above). A DMK image without it (Classic, or a Hybrid built with `HHKB_PFU_CHANNEL=0`) must first be returned to Bank 1 through SW6 as described above.
 
 ```bash
 uv run --with hidapi python3 tools/hhkb/hhkb_flasher.py --info
-uv run --with hidapi python3 tools/hhkb/hhkb_flasher.py keyboards/hhkb/local/nxmk_hybrid.hfb
+uv run --with hidapi python3 tools/hhkb/hhkb_flasher.py build/hhkb-script/<firmware>.hfb
 ```
 
-Before sending anything it checks both CRCs, that the container model matches
-the connected keyboard, and (with a prompt to continue) that the Bank 2 reset
-vector lies in `0x08010000-0x0801FFFF`. `--skip-crc`, `--skip-model-check` and
-`--force` turn those local checks off; they do not bypass the keyboard's own
-validation.
-Afterwards, if the container carries the nxmk metadata marker, it waits for a
-`cafe:4014` device with a VIA raw HID interface (`--skip-verify` disables
-this).
+Confirm with `--info` that the [HHKB Keymap Tool](https://happyhackingkb.com/download/) sees the expected keyboard model.
 
-### Browser flasher
+The browser flasher and Python flasher recognize the hardware family rather than an exhaustive list of retail part numbers. Colour/legend variants and anniversary suffixes such as `PD-KB800YSC` / `PD-KB800YSC1` map to Hybrid ANSI (`AHUX01`); the corresponding `PD-KB820…` variants map to Hybrid JIS (`AHJX01`). Classic and Classic Type-S still require their own matching HFB model. CRC, embedded DMK model and ANSI/JIS checks remain in place; these suffixes do not require bypass flags. The browser also checks the target again after recovery and tolerates the numeric revision suffix being omitted, while rejecting a different family or colour/legend variant.
 
-Open `tools/hhkb/hhkb.html` (Chrome or Edge, WebHID), go to **Flash keyboard**,
-select the `.hfb` and click **Connect and flash**. Grant access to the PFU
-interface when prompted; select it again after the recovery reboot.
+### Image Checks
 
-### Official HHKB Keymap Tool
+The local flasher validates the container strictly before transmission by default:
 
-Open the `.hfb` in the [HHKB Keymap Tool](https://happyhackingkb.com/download/).
-After the transfer the tool may report an error because the device
-re-enumerates with a different USB identity. This is expected behaviour
-inherited from upstream notes; confirm success by checking that
-`cafe:4014` appears.
+- **Two CRC-16 checksums:** validates both the outer container CRC-16/MCRF4XX (first 2 bytes) and the inner payload CRC-16 over the 64 KB binary.
+- **Keyboard model:** validates that the hardware model (e.g. `AHHX01` for Classic, `AHHS01` for Type-S) matches the model string in the container header/trailer.
+- **Reset vector address:** validates that the reset vector points into the Flash Bank 2 range (`0x08010000 <= (reset_vector & ~1) < 0x08020000`) with the Thumb bit set.
 
-### DFU / SWD
+Optional CLI flags:
 
-ROM DFU and SWD write Bank 2 directly and bypass the PFU metadata, so they are
-recovery/development paths only. See [Backup & restore](backup-restore.md).
+- `--skip-crc`: disables local CRC-16 validation.
+- `--skip-model-check`: disables local model compatibility checks.
+  > [!IMPORTANT]
+  > `--skip-crc` and `--skip-model-check` affect only those local checks in the Python tool; they do **not** bypass validation performed by the keyboard bootloader itself.
+- `--force`: independently disables reset-handler address validation for raw or custom test images.
 
-## 5. Load `via.json`
+Bank 1 validates Bank 2 before transfer of control. Because exact internal PFU metadata rules are proprietary, direct Bank 2 writes that bypass Bank 1 (such as via DFU) require hardware verification.
 
-Load [`keyboards/hhkb/via.json`](../../via.json) in the
-[VIA web app](https://www.usevia.app/) (see [VIA & debug](via-debug.md#load-the-custom-definition)).
-If VIA does not see the keyboard, follow
-[Check USB detection](via-debug.md#check-usb-detection).
+### Verified PFU HID Exchange
+
+The PFU firmware update sequence over USB Raw HID has been fully analyzed and verified on physical hardware:
+
+- **`0xE0` (Firmup Mode):** switches the controller into firmware update mode and waits for the new HID interface to re-enumerate (~10 seconds).
+- **`0xE1` (Firmup Start):** transmits total container size (65,570 bytes: `0x00010022` in little-endian) and outer CRC-16, triggering an erase of Bank 2.
+- **`0xE2` (Firmup Send):** transmits 65,568 container bytes (the entire container excluding the first two CRC bytes) in 57-byte payload chunks inside 64-byte HID reports with a 7-byte header `[0xAA, 0xAA, 0xE2, 0x00, len, seq_lo, seq_hi]`.
+- **`0xE3` (Firmup End):** finalizes transfer, requests verification, and triggers MCU reboot.
+
+> [!NOTE]
+> On 11 November 2026, the tool wrote the original Classic A4.29 container (`AHHX01`) to hardware. A SWD readback of Bank 2 matched the container payload byte-for-byte, confirming the exactness of the transfer protocol.
+
+## Install via Browser (WebHID)
+
+You can flash prepared `.hfb` containers (both Classic and Hybrid) directly from your browser without installing any tools or Python drivers.
+
+1. Download or open [hhkb.html](../../../../tools/hhkb/hhkb.html) in Chrome or Edge (WebHID is required).
+2. Connect your keyboard over USB. If DMK is already installed, first [return to Bank 1 using SW6](backup-restore.md#sw6-recovery). Ensure SW6 is returned to OFF before writing.
+3. Open the **Flash keyboard** tab and select your `.hfb` container (prebuilt Classic `.hfb` or locally patched Hybrid `.hfb`).
+4. Click **Connect and flash** and grant permission to access the PFU USB interface in the browser prompt.
+5. The page switches the device into recovery mode, pauses ~10s for re-enumeration, prompts to confirm the recovery interface, and writes the image. Keep the cable securely connected until complete.
+
+## DFU and SWD
+
+ROM DFU and SWD are development and recovery paths. DFU can write a raw Bank 2 `.bin`, but it does not update PFU Bank 1 metadata. Use the [HHKB Keymap Tool](https://happyhackingkb.com/download/), DMK flasher, or browser flasher for normal installation. The five SWD pads beside connector CN3 are arranged in two rows:
+
+```text
+top:     GND | RST | VCC
+bottom:    CLK | DIO
+```
+
+Read [Backup & restore](backup-restore.md) before using either path.
+
+## Check USB detection after flashing
+
+If the keyboard does not appear in VIA or the HHKB Keymap Tool no longer recognizes it, follow [Check USB detection in Chrome](via-debug.md#check-usb-detection-in-chrome). Running DMK uses `CAFE:4014` / **HHKB Professional**, so the factory tool no longer recognizing it is expected.

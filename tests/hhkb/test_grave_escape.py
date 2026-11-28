@@ -148,7 +148,7 @@ int main(void){
     def test_via_menu_and_eeprom_nibble(self):
         definition=json.loads((ROOT/'keyboards/hhkb/via.json').read_text())
         tab=next(x for x in definition['menus'][0]['content'] if x['label']=='Behavior')
-        # The Behavior tab also holds non-GESC toggles (value IDs 15, 16); check the GESC ones.
+
         controls=[x for x in tab['content'] if x['type']=='toggle' and x['content'][2]>=57]
         self.assertEqual([x['content'][2] for x in controls],list(range(57,61)))
         ignore=next(x for x in tab['content'] if x['type']=='dropdown')

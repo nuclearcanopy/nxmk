@@ -366,6 +366,16 @@ bool hhkb_matrix_scan_raw(matrix_row_t current_matrix[]) {
         0x30004000, 0x20005000, 0x10006000
     };
 
+    // If a calibration peak-phase scan kept the OpAmp on across the skipped
+    // period, turn it off for ~130 us here so R0 C0 sees the same turn-on
+    // settle as in normal 1 kHz scans.
+    static bool s_opamp_kept_on = false;
+    if (s_opamp_kept_on) {
+        GPIOC->BRR = (1U << 7) | (1U << 8);
+        scan_delay_us(130);
+        s_opamp_kept_on = false;
+    }
+
     GPIOB->BSRR = HHKB_ROW_MASK;    // Deselect all rows
     GPIOC->BSRR = (1U << 7); // Enable OpAmp
 
@@ -497,8 +507,14 @@ bool hhkb_matrix_scan_raw(matrix_row_t current_matrix[]) {
                                     current_matrix, lock_n);
     scan_report_pending(&pending, false, false, debug_topre, &capture_failed);
 
-    // Disable OpAmp
-    GPIOC->BRR = (1U << 7);
+    // During USB calibration peak phase, keep OpAmp on with C57 discharged
+    // across the skipped period to avoid shifting R0 C0.
+    if (is_calibrating && !capture && !adc_autoff) {
+        GPIOC->BSRR = (1U << 8);
+        s_opamp_kept_on = true;
+    } else {
+        GPIOC->BRR = (1U << 7);
+    }
     scan_adc_idle();
     // Calibration bookkeeping must not change the interval between key samples.
     if (capture || is_calibrating) scan_cal_report(capture, is_calibrating, &capture_failed);
