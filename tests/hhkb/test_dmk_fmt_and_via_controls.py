@@ -140,7 +140,7 @@ int main(void) {
     assert(call(0x08, EC_CURVE_STATUS, 0, resp) && strcmp((char *)&resp[3], "Curve OK") == 0);
     assert(!call(0x07, 12, 1, resp) && !call(0x07, 28, 1, resp) && !call(0x07, 26, 1, resp));
 
-    // nxmk: former radio-related value IDs are not handled.
+    // nxmk: former radio and depth-stream value IDs are not handled.
     for (unsigned id = 40; id <= 56; ++id) {
         assert(!call(0x08, id, 0, resp) && !call(0x07, id, 1, resp));
     }

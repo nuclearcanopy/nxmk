@@ -290,6 +290,55 @@ __attribute__((noinline)) static void scan_adc_idle(void) {
 #endif
 }
 
+// Pass-level config prep is not on the microsecond-critical acquisition path
+// and every callee lives in flash; keep it out of the scarce scanner SRAM
+// section (same rationale as scan_adc_prepare). It must stay out of line:
+// inlined into hhkb_matrix_scan_raw, GCC clones the block per scan-gate path.
+__attribute__((noinline)) static void scan_prepare_pass(rt_scan_cfg_t *prepared,
+#if HHKB_RT_KEYMASK
+                                                        rt_scan_cfg_t *classic_prepared,
+                                                        const rt_cfg_t *classic_cfg,
+                                                        const hhkb_scan_snapshot_t *snapshot,
+#endif
+                                                        const rt_cfg_t *scan_cfg,
+                                                        const uint16_t *curve,
+                                                        uint8_t *lock_rate_out, uint8_t *lock_n_out) {
+    rt_prepare_scan(prepared, scan_cfg, curve);
+#if HHKB_RT_KEYMASK
+    rt_prepare_scan(classic_prepared, classic_cfg, curve);
+    hhkb_scan_cache_prepare(&s_scan_cache, s_rt_keys, prepared, classic_prepared,
+                            &snapshot->mask, snapshot->revision, rt_range_revision, ec_curve_revision);
+#else
+    hhkb_scan_cache_prepare(&s_scan_cache, s_rt_keys, prepared, rt_range_revision, ec_curve_revision);
+#endif
+    // Chatter lockout in scans, by effective scan rate (4 = 1000 Hz).
+    static const uint8_t lock_scans[7] = {1, 1, 3, 5, 15, 2, 1};
+    uint8_t lock_rate = hhkb_get_effective_scan_rate();
+    *lock_rate_out = lock_rate;
+    *lock_n_out = lock_scans[lock_rate > 6 ? 6 : lock_rate];
+}
+
+// Calibration reporting walks every key after the pass and calls flash
+// calibration storage; keep this cold tail out of the scarce scanner SRAM
+// section as well.
+__attribute__((noinline)) static void scan_cal_report(bool capture, bool is_calibrating, bool *capture_failed) {
+    if (is_calibrating) {
+        for (uint8_t col = 0; col < MATRIX_COLS; ++col) {
+            for (uint8_t row = 0; row < MATRIX_ROWS; ++row) {
+                if (keyboard_get_flat_key_index(row, col) < 0) continue;
+                scan_pending_t sample = {.raw = s_cal_samples[col][row], .col = col,
+                                         .row = row, .valid = true};
+                scan_report_pending(&sample, capture, true, false, capture_failed);
+            }
+        }
+    }
+    if (capture) {
+        // A missing sample must not bias the 16-frame baseline average.
+        if (*capture_failed) hhkb_calibration_start();
+        else hhkb_cal_decrement_samples();
+    }
+}
+
 __attribute__((section(".RamFunc"), optimize("O2")))
 bool hhkb_matrix_scan_raw(matrix_row_t current_matrix[]) {
 #if HHKB_RT_KEYMASK
@@ -360,26 +409,23 @@ bool hhkb_matrix_scan_raw(matrix_row_t current_matrix[]) {
 #endif
     static TickType_t last_debug_sample;
     bool debug_topre = hhkb_get_debug_flag(DEBUG_FLAG_TOPRE);
+    TickType_t now = xTaskGetTickCount();
     if (debug_topre) {
-        TickType_t now = xTaskGetTickCount();
         debug_topre = (TickType_t)(now - last_debug_sample) >= pdMS_TO_TICKS(20);
         if (debug_topre) last_debug_sample = now;
     }
+    bool feed_travel = debug_topre;
     rt_scan_cfg_t prepared;
-    rt_prepare_scan(&prepared, &scan_cfg, curve);
 #if HHKB_RT_KEYMASK
     rt_scan_cfg_t classic_prepared;
-    rt_prepare_scan(&classic_prepared, &classic_cfg, curve);
-    hhkb_scan_cache_prepare(&s_scan_cache, s_rt_keys, &prepared, &classic_prepared,
-                            &snapshot.mask, snapshot.revision, rt_range_revision, ec_curve_revision);
-#else
-    hhkb_scan_cache_prepare(&s_scan_cache, s_rt_keys, &prepared, rt_range_revision, ec_curve_revision);
 #endif
+    uint8_t lock_rate, lock_n;
+    scan_prepare_pass(&prepared,
+#if HHKB_RT_KEYMASK
+                      &classic_prepared, &classic_cfg, &snapshot,
+#endif
+                      &scan_cfg, curve, &lock_rate, &lock_n);
     scan_pending_t pending = {0};
-    // Chatter lockout in scans, by effective scan rate (4 = 1000 Hz).
-    static const uint8_t lock_scans[7] = {1, 1, 3, 5, 15, 2, 1};
-    uint8_t lock_rate = hhkb_get_effective_scan_rate();
-    uint8_t lock_n = lock_scans[lock_rate > 6 ? 6 : lock_rate];
 
     for (uint8_t col = 0; col < MATRIX_COLS; col++) {
         if (col == 8) {
@@ -395,13 +441,14 @@ bool hhkb_matrix_scan_raw(matrix_row_t current_matrix[]) {
             // settle_start is captured right after row release / mux selection,
             // so waiting 4 us since settle_start guarantees >=2 us of discharge.
             GPIOC->BSRR = (1U << 8);
-            if (__builtin_expect(debug_topre, 0)) scan_prepare_pending(&pending, &prepared, true);
+            if (__builtin_expect(feed_travel, 0)) scan_prepare_pending(&pending, &prepared, feed_travel);
             changed |= scan_process_pending(&pending, &prepared,
 #if HHKB_RT_KEYMASK
                                             &classic_prepared, &snapshot.mask,
 #endif
                                             current_matrix, lock_n);
-            if (__builtin_expect(debug_topre, 0)) scan_report_pending(&pending, false, false, true, &capture_failed);
+            if (__builtin_expect(feed_travel, 0))
+                scan_report_pending(&pending, false, false, debug_topre, &capture_failed);
             scan_wait_since(settle_start, 4);
 
             uint32_t saved_primask = __get_PRIMASK();
@@ -442,7 +489,7 @@ bool hhkb_matrix_scan_raw(matrix_row_t current_matrix[]) {
     }
 
     // Flush the last key in this pass; no sample is deferred to the next scan.
-    scan_prepare_pending(&pending, &prepared, debug_topre);
+    scan_prepare_pending(&pending, &prepared, feed_travel);
     changed |= scan_process_pending(&pending, &prepared,
 #if HHKB_RT_KEYMASK
                                     &classic_prepared, &snapshot.mask,
@@ -454,22 +501,7 @@ bool hhkb_matrix_scan_raw(matrix_row_t current_matrix[]) {
     GPIOC->BRR = (1U << 7);
     scan_adc_idle();
     // Calibration bookkeeping must not change the interval between key samples.
-    if (is_calibrating) {
-        for (uint8_t col = 0; col < MATRIX_COLS; ++col) {
-            for (uint8_t row = 0; row < MATRIX_ROWS; ++row) {
-                if (keyboard_get_flat_key_index(row, col) < 0) continue;
-                scan_pending_t sample = {.raw = s_cal_samples[col][row], .col = col,
-                                         .row = row, .valid = true};
-                scan_report_pending(&sample, capture, true, false, &capture_failed);
-            }
-        }
-    }
-    if (capture) {
-        // A missing sample must not bias the 16-frame baseline average.
-        if (capture_failed) hhkb_calibration_start();
-        else hhkb_cal_decrement_samples();
-    }
-
+    if (capture || is_calibrating) scan_cal_report(capture, is_calibrating, &capture_failed);
 
     return changed;
 }

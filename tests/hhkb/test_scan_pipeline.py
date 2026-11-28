@@ -12,6 +12,8 @@ class ScanPipelineTest(unittest.TestCase):
         pending_type = source[source.index('typedef struct {'):source.index('// Normalize once')]
         processing = function(source, 'void scan_prepare_pending(') + '\n' + function(source, 'bool scan_process_pending(')
         reporting = function(source, 'void scan_report_pending(')
+        cal_reporting = function(source, 'void scan_cal_report(')
+        prepare = function(source, 'void scan_prepare_pass(')
         scanner = function(source, 'bool hhkb_matrix_scan_raw(')
         harness = r'''
 #include <assert.h>
@@ -107,9 +109,8 @@ static void hhkb_debug_feed_sample(unsigned col,unsigned row,unsigned val,unsign
  assert(down==reference[col][row].down);++debug_index;++reports;
 }
 static void hhkb_calibration_start(void){assert(!primask && !converting);++restarts;}
-static void hhkb_cal_decrement_samples(void){assert(!primask && !converting);++decrements;}
-'''
-        harness += pending_type + processing + '\n' + reporting + '\n' + scanner
+static void hhkb_cal_decrement_samples(void){assert(!primask && !converting);++decrements;}'''
+        harness += pending_type + processing + '\n' + reporting + '\n' + cal_reporting + '\n' + prepare + '\n' + scanner
         harness += r'''
 int main(void){
  (void)hhkb_hybrid_on_battery;(void)d;
