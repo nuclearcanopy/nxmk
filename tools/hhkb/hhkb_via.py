@@ -11,8 +11,6 @@ Framing facts (this host, hidapi libusb backend):
   value], written with a leading 0x00 report-id byte.
 - VIA response: 32-byte IN report, value at byte 3, strings at bytes
   3..30 (NUL padded). A rejected command answers 0xFF in byte 0.
-- Depth stream frames share the VIA IN endpoint: byte 0 is 0xA5 magic,
-  so a VIA echo never starts with 0xA5.
 - Console: 32-byte zero-padded ASCII reports, at most one report per
   USB report-complete callback, so long lines span reports and drain
   slowly. Never assume a line arrives whole.
@@ -40,9 +38,6 @@ CMD_SET = 0x07
 CMD_GET = 0x08
 CHANNEL = 0
 
-STREAM_MAGIC = 0xA5
-STREAM_FRAME_SIZE = 12
-
 # VIA value ids used by the flash tooling (channel 0).
 ID_ACTUATION = 1
 ID_SCAN_RATE = 13
@@ -58,8 +53,6 @@ ID_USB_DIAG = 62
 ID_EEPROM_DIAG = 67
 ID_ARM_RESET = 37
 ID_BANK1_EXECUTE = 64
-ID_STREAM_ENABLE = 40
-ID_STREAM_PROBE = 41
 
 DIAG_FLAG_IDS = (ID_TOPRE_FEED, ID_VIA_DIAG, ID_RATE_DIAG,
                  ID_CAL_DIAG, ID_USB_DIAG, ID_EEPROM_DIAG)
@@ -190,15 +183,11 @@ class ViaDevice:
         written = self.handle.write(b"\x00" + packet)
         if written not in (len(packet), len(packet) + 1):
             raise HHKBError(f"short HID write: {written} bytes")
-        while True:
-            response = bytes(self.handle.read(IN_REPORT_SIZE, timeout_ms))
-            if not response:
-                raise HHKBError(
-                    f"timeout waiting for VIA echo of id {value_id} ({timeout_ms} ms)"
-                )
-            if response[0] == STREAM_MAGIC:
-                continue  # depth stream frame shares the IN endpoint
-            break
+        response = bytes(self.handle.read(IN_REPORT_SIZE, timeout_ms))
+        if not response:
+            raise HHKBError(
+                f"timeout waiting for VIA echo of id {value_id} ({timeout_ms} ms)"
+            )
         if response[0] == 0xFF:
             raise ViaRejected(f"firmware rejected VIA command for id {value_id}")
         if response[0:3] != request[0:3]:
@@ -315,16 +304,3 @@ def arm_bank1(via):
 def read_version(via, timeout_ms=1000):
     """Read the firmware version string (id 28)."""
     return via.get_str(ID_VERSION, timeout_ms)
-
-
-def stream_supported(via, timeout_ms=1000):
-    """Probe id 41: True when the firmware exposes the depth stream."""
-    try:
-        return via.get(ID_STREAM_PROBE, timeout_ms) == 1
-    except ViaRejected:
-        return False
-
-
-def set_stream_enabled(via, enabled, timeout_ms=1000):
-    """Toggle the depth stream (id 40). Raises ViaRejected when absent."""
-    via.set(ID_STREAM_ENABLE, 1 if enabled else 0, timeout_ms)

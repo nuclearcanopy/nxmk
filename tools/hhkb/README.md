@@ -12,7 +12,6 @@ for every interface, so the tools select by `interface_number`:
 | `make_image.py` | build and name the `.hfb` from a built `.bin` |
 | `flash_and_verify.py` | preflight, arm Bank 1, flash, verify version |
 | `console_capture.py` | timestamped console log plus prefix summary |
-| `stream_probe.py` | depth-stream stall watchdog and live depth bar |
 | `hhkb_via.py` | shared library (VIA framing, console lines) |
 | `hhkb_flasher.py` | the existing PFU-protocol flasher (called by the flow) |
 | `patch_hybrid_hfb.py` | container assembly and checks (called by the flow) |
@@ -104,33 +103,14 @@ What to look for (details: `keyboards/hhkb/docs/en/via-debug.md`):
 `pend` flat at 0; no `[EEPROM] write failed`. The first interval after
 changing settings is meaningless (threshold cache rebuild).
 
-### 4. Stream probe (stall watchdog and depth demo)
-
-```bash
-sudo -A "$PY" tools/hhkb/stream_probe.py --seconds 30 \
-    --out stream-$(date +%Y%m%d-%H%M%S).csv
-```
-
-Enables the 500 Hz depth stream (id 40, capability probe id 41), decodes
-the 12-byte frames (magic `0xA5`, version, pressed, col, row, raw,
-travel per-mille, actuation per-mille, sequence), draws a live 0..100
-depth bar for the active key (`--plain` for line output, `--no-bar` for
-statistics only) and reports frame count, mean/median/p99 interval, the
-maximum gap with its timestamp, an interval histogram, and counts of
-gaps above 3, 5, 10 and 20 ms. A 21 ms gap is a stall worth filing.
-
-The stream is RAM-only in firmware: off at boot and after every replug.
-If the id 41 probe fails the running firmware has no stream; flash a
-stream-capable image first.
-
 ## What to record
 
 - image name (contains the bin sha8), image sha256, `--expect-version`
   used, and the versions read before and after flashing.
 - the console summary file (not the raw log) per session, plus any
   `[STALL]`, `[EEPROM]` or `tx_fail` lines from the raw log.
-- stream probe summary when measured; note scan rate (id 13) and whether
-  the SOF lock (id 61) was on, since they change timing.
+- scan rate (id 13) and whether the SOF lock (id 61) was on during
+  measurement, since they change timing.
 
 ## Rollback
 

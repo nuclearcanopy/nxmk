@@ -11,11 +11,6 @@ def via_echo(request, value=0, size=32):
     return bytes([request[0], request[1], request[2], value]) + b"\x00" * (size - 4)
 
 
-def stream_frame(first_byte=0xA5, size=32):
-    """A raw IN report that is not a VIA echo (0xA5 magic)."""
-    return bytes([first_byte]) + b"\x00" * (size - 1)
-
-
 class FakeHandle:
     """Scripted write()/read() stand-in for a hid.device handle."""
 

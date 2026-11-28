@@ -120,7 +120,6 @@ class PlanTest(unittest.TestCase):
     def test_next_commands(self):
         self.assertIn("console_capture.py --seconds 240",
                       flash_and_verify.next_command("capture"))
-        self.assertIn("stream_probe.py", flash_and_verify.next_command("stream"))
         self.assertIn("console_capture.py", flash_and_verify.next_command(None))
 
 

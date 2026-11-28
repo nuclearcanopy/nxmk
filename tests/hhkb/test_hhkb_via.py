@@ -15,7 +15,6 @@ from .hhkb_fake_hid import (
     ScriptedVia,
     fake_interfaces,
     make_hid_module,
-    stream_frame,
     via_echo,
 )
 
@@ -63,13 +62,6 @@ class ViaFramingTest(unittest.TestCase):
         hhkb_via.ViaDevice(handle).set_str(28, "x" * 100)
         self.assertEqual(len(handle.writes[0]), 65)
         self.assertEqual(handle.writes[0][4:], b"x" * 28 + b"\x00" * 33)
-
-    def test_stream_frames_are_skipped(self):
-        handle = FakeHandle([stream_frame(), stream_frame(),
-                            via_echo([0x08, 0x00, 24], value=1)])
-        via = hhkb_via.ViaDevice(handle)
-        self.assertEqual(via.get(24), 1)
-        self.assertEqual(len(handle.reads), 0)
 
     def test_rejected_command_raises(self):
         handle = FakeHandle([b"\xff" + b"\x00" * 31])
@@ -199,20 +191,6 @@ class HelperTest(unittest.TestCase):
     def test_read_version_uses_id_28(self):
         via = ScriptedVia(gets={28: "nxmk-2026.11.28"})
         self.assertEqual(hhkb_via.read_version(via), "nxmk-2026.11.28")
-
-    def test_stream_probe_and_toggle(self):
-        via = ScriptedVia(gets={41: 1})
-        self.assertTrue(hhkb_via.stream_supported(via))
-        hhkb_via.set_stream_enabled(via, True)
-        hhkb_via.set_stream_enabled(via, False)
-        self.assertEqual(via.sets, [(40, 1), (40, 0)])
-
-    def test_stream_probe_rejected(self):
-        class RejectingVia:
-            def get(self, value_id, timeout_ms=1000):
-                raise hhkb_via.ViaRejected("no such id")
-
-        self.assertFalse(hhkb_via.stream_supported(RejectingVia()))
 
 
 if __name__ == "__main__":

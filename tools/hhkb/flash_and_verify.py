@@ -13,8 +13,8 @@ Flow (every HID step runs under sudo -A with a hidapi-enabled python):
 5. wait for the DMK interface (CAFE:4014) to come back and read id 28;
    compare against --expect-version when given (mandatory to trust a
    flash: the flasher itself only verifies enumeration).
-6. print the exact next command (console capture or stream probe) and
-   run it when --then is given.
+6. print the exact next command (console capture) and run it when
+   --then is given.
 
 --dry-run prints the whole command plan and executes nothing.
 
@@ -239,8 +239,6 @@ def next_command(then):
         return ('sudo -A "$PY" tools/hhkb/console_capture.py --seconds 240 '
                 '--out console-$(date +%Y%m%d-%H%M%S).log '
                 '--summary console-$(date +%Y%m%d-%H%M%S).summary.txt')
-    if then == "stream":
-        return 'sudo -A "$PY" tools/hhkb/stream_probe.py --seconds 30 --out stream-$(date +%Y%m%d-%H%M%S).csv'
     return ('sudo -A "$PY" tools/hhkb/console_capture.py --seconds 240 '
             '--out console-$(date +%Y%m%d-%H%M%S).log')
 
@@ -312,8 +310,8 @@ def main():
                         help="fail preflight unless the image sha256 matches")
     parser.add_argument("--expect-version", default=None,
                         help="substring the id 28 version must contain after flashing")
-    parser.add_argument("--then", choices=("capture", "stream"), default=None,
-                        help="also start console_capture or stream_probe afterwards")
+    parser.add_argument("--then", choices=("capture",), default=None,
+                        help="also start console_capture afterwards")
     parser.add_argument("--python", default=None,
                         help="python interpreter with hidapi (default: auto)")
     parser.add_argument("--timeout", type=float, default=30.0,
