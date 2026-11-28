@@ -6,6 +6,8 @@
 
 Run builds from the repository root using standard DMK definition flags. DMK supports building for all HHKB models: Classic, Classic Type-S, Hybrid, and Hybrid Type-S (in both 60-key ANSI and 69-key Japanese JIS layouts).
 
+> **Fork note:** nxmk builds the HHKB Hybrid (ANSI) only. The build system requires `HHKB_HYBRID` in `-d`; any other model selector stops the build with "nxmk only builds the HHKB Hybrid (ANSI)". The Classic and JIS commands below describe upstream DMK builds.
+
 ## Compiler version
 
 HHKB CI builds use **Arm GNU Toolchain 15.3.Rel2 (GCC 15.3.1)**, downloaded from [Arm's official release](https://gitlab.arm.com/tooling/gnu-toolchains-for-arm/-/blob/releases/15.3.rel2/README.md) with a pinned SHA256. Use the same version locally and put its `bin` directory first in `PATH`. Check `arm-none-eabi-gcc --version`, then rebuild with `-c` after changing the compiler. HHKB keeps the normal `-Os` build without LTO. Older compiler versions can exceed Hybrid's 64 KiB Bank 2 limit even when this pinned version fits.
@@ -51,7 +53,7 @@ After building, patch the raw STM32 image into the official vendor firmware cont
 
 ### Hybrid build output and next step
 
-The commands above compile only the open STM32 image: `build/hhkb-script/dmk_hhkb_stm32l072.bin`. Use `HHKB_HYBRID` for ANSI/Type-S, or `HHKB_HYBRID,HHKB_JIS` for JIS/Type-S JIS. Hybrid Type-S needs no separate flag. Build variants sequentially because they share an output directory.
+The commands above compile only the open STM32 image: `build/hhkb-script/nxmk_hhkb_stm32l072.bin`. Use `HHKB_HYBRID` for ANSI/Type-S, or `HHKB_HYBRID,HHKB_JIS` for JIS/Type-S JIS. Hybrid Type-S needs no separate flag. Build variants sequentially because they share an output directory.
 
 Compiling yourself is optional: [GitHub Actions](#github-actions) publishes `dmk-hhkb-hybrid-ansi-stm32` and `dmk-hhkb-hybrid-jis-stm32` with matching `.bin` files, the HTML patcher and `via.json`. Patched Hybrid HFB images are not distributed because they contain proprietary Nordic code.
 
@@ -188,6 +190,22 @@ RAM section breakdown:
 
 Hybrid ANSI now has **2,776 bytes** of Bank 2 Flash remaining; JIS has **2,976 bytes**. Compiler, feature flags and firmware-version strings can change these values.
 
+### Size, as built in this session
+
+The tables above measure upstream DMK builds. One local build of this fork on 2026-11-28 (commit `df19ebe3`, Hybrid ANSI, `./build_all.sh -d HHKB_HYBRID -c`, default flags including `HHKB_RT_KEYMASK=1`) with `arm-none-eabi-gcc (Arm GNU Toolchain 15.2.Rel1 (Build arm-15.86)) 15.2.1 20251203` (the nix `gcc-arm-embedded` package, **not** the pinned 15.3.Rel2) reports the following. The `.bin` sha256 is `a838ef442b3402115a468b928c96ac72a5457059cc21d3fbd99a17d1066a13f3` and its identity marker is `DMKHHKB1|AHUX01|26.11.28-df19ebe|END`. This fork drops the Bluetooth transport, so its Hybrid image is smaller than the upstream Hybrid rows above.
+
+`arm-none-eabi-size` (Berkeley format) on the ELF, and the `.bin` size:
+
+| Item | Bytes |
+| --- | ---: |
+| `.bin` | 59,108 |
+| text | 59,100 |
+| data | 8 |
+| bss | 16,272 |
+| dec (total) | 75,380 |
+
+`arm-none-eabi-size -A -d` on the same ELF reports `.data` 3,944, `.bss` 14,732 and `._user_heap_stack` 1,540 bytes: **20,216** of the 20,480 bytes of SRAM allocated, 264 unallocated. These numbers are indicative only; they change with compiler and options.
+
 ### Memory and idle-work optimizations
 
 The EC curve LUT is built with Q20 integer arithmetic at startup or after a settings change. Its 252-byte RAM table and integer scan-path interpolation remain unchanged. Rebuilding occurs after the calibration loader returns, to avoid nesting their large stack frames on the matrix task.
@@ -207,8 +225,8 @@ Flash usage is the raw `.bin` length, including the Flash initialization image f
 Inspect the sections after any build:
 
 ```bash
-arm-none-eabi-size -A -d build/hhkb-script/dmk_hhkb_stm32l072
-arm-none-eabi-objdump -h build/hhkb-script/dmk_hhkb_stm32l072
+arm-none-eabi-size -A -d build/hhkb-script/nxmk_hhkb_stm32l072
+arm-none-eabi-objdump -h build/hhkb-script/nxmk_hhkb_stm32l072
 ```
 
 ### EEPROM
@@ -312,7 +330,7 @@ mkdir -p keyboards/hhkb/local
 # Place the unmodified HHKB800_FW_A048.hfb in keyboards/hhkb/local/ first.
 ./build_all.sh -b hhkb -d HHKB_HYBRID -c
 python3 tools/hhkb/patch_hybrid_hfb.py \
-  build/hhkb-script/dmk_hhkb_stm32l072.bin \
+  build/hhkb-script/nxmk_hhkb_stm32l072.bin \
   keyboards/hhkb/local/HHKB800_FW_A048.hfb \
   keyboards/hhkb/local/dmk_hybrid.hfb
 ```
