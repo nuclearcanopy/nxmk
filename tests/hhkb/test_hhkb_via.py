@@ -49,6 +49,21 @@ class ViaFramingTest(unittest.TestCase):
         handle = FakeHandle([response])
         self.assertEqual(hhkb_via.ViaDevice(handle).get_str(28), "abc")
 
+    def test_set_str_writes_bytes_3_to_30(self):
+        handle = FakeHandle([])
+        hhkb_via.ViaDevice(handle).set_str(28, "hello")
+        write = handle.writes[0]
+        self.assertEqual(len(write), 65)
+        self.assertEqual(write[0:4], b"\x00\x07\x00\x1c")
+        self.assertEqual(write[4:9], b"hello")
+        self.assertEqual(write[9:], b"\x00" * 56)
+
+    def test_set_str_truncates_at_28_bytes(self):
+        handle = FakeHandle([])
+        hhkb_via.ViaDevice(handle).set_str(28, "x" * 100)
+        self.assertEqual(len(handle.writes[0]), 65)
+        self.assertEqual(handle.writes[0][4:], b"x" * 28 + b"\x00" * 33)
+
     def test_stream_frames_are_skipped(self):
         handle = FakeHandle([stream_frame(), stream_frame(),
                             via_echo([0x08, 0x00, 24], value=1)])

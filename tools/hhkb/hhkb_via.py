@@ -221,6 +221,15 @@ class ViaDevice:
         raw = response[3:31].split(b"\x00", 1)[0]
         return raw.decode("utf-8", "replace")
 
+    def set_str(self, value_id, text, timeout_ms=1000):
+        """SET a string (request bytes 3..30, NUL padded)."""
+        raw = text.encode("utf-8")[:28]
+        request = bytes([CMD_SET, CHANNEL, value_id]) + raw
+        packet = request + b"\x00" * (OUT_REPORT_SIZE - len(request))
+        written = self.handle.write(b"\x00" + packet)
+        if written not in (len(packet), len(packet) + 1):
+            raise HHKBError(f"short HID write: {written} bytes")
+
 
 class ConsoleReader:
     """Timestamped reads from an open console HID handle.

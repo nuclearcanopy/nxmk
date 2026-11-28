@@ -152,5 +152,20 @@ class FlagSessionTest(unittest.TestCase):
         self.assertIn("could not restore id", stderr.getvalue())
 
 
+class NoDeviceTest(unittest.TestCase):
+    def test_run_reports_a_missing_keyboard(self):
+        import types
+        from unittest.mock import patch
+        args = types.SimpleNamespace(seconds=5.0, out="cap.log", summary=None,
+                                     flags=None, no_default_flags=False,
+                                     no_restore=False)
+        stderr = io.StringIO()
+        with patch.object(hhkb_via, "open_via",
+                          side_effect=hhkb_via.DeviceNotFound("HHKB not found")), \
+             contextlib.redirect_stderr(stderr):
+            self.assertEqual(console_capture.run(args), 1)
+        self.assertIn("HHKB not found", stderr.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()

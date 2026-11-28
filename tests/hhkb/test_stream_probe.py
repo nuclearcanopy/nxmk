@@ -134,5 +134,20 @@ class DepthBarTest(unittest.TestCase):
         self.assertIn("\x1b[32m", out.getvalue())
 
 
+class NoDeviceTest(unittest.TestCase):
+    def test_run_reports_a_missing_keyboard(self):
+        import contextlib
+        import io
+        import types
+        from unittest.mock import patch
+        args = types.SimpleNamespace(seconds=5.0, plain=False, no_bar=True, out=None)
+        stderr = io.StringIO()
+        with patch.object(stream_probe.hhkb_via, "open_via",
+                          side_effect=stream_probe.hhkb_via.DeviceNotFound("HHKB not found")), \
+             contextlib.redirect_stderr(stderr):
+            self.assertEqual(stream_probe.run(args), 1)
+        self.assertIn("HHKB not found", stderr.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()
