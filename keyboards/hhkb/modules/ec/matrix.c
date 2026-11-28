@@ -19,6 +19,9 @@
 extern QueueHandle_t matrix_queue;
 #if HHKB_STALL_DIAG
 stall_diag_t g_stall;
+// ISR-latched wake reference (counter + tick); read once per scan to measure
+// fire-to-wake latency across the TIM2 wrap.
+static stall_mark_t volatile s_wake_mark;
 #endif
 
 // Acquisition runs one level above the shared task priority when a level is
@@ -93,6 +96,11 @@ void TIM2_IRQHandler(void) {
     if (++s_scan_phase < s_scan_divider) return;
     s_scan_phase = 0;
 
+#if HHKB_STALL_DIAG
+    // Latch the wake reference (counter + tick) right before the notify so the
+    // task can measure fire-to-wake latency across the TIM2 wrap.
+    s_wake_mark = stall_mark();
+#endif
     BaseType_t higher_priority_woken = pdFALSE;
     vTaskNotifyGiveFromISR(s_matrix_task, &higher_priority_woken);
     portYIELD_FROM_ISR(higher_priority_woken);
@@ -262,13 +270,17 @@ void matrix_task(void *pvParameters) {
         // Latch the fire that started this scan before the next one can
         // rewrite it mid-scan; includes the fire-to-wake latency in the work.
         uint16_t sof_fire = sof_lock_last_fire();
+#endif
 #if HHKB_STALL_DIAG
         {
-            uint32_t wake_us = (uint16_t)((uint16_t)TIM2->CNT - sof_fire) / HHKB_SCAN_TIMER_TICKS_PER_US;
+            // Wrap-safe wake latency from the ISR-latched mark. TIM2 wraps every
+            // 16.384 ms, so raw 16-bit subtraction reads a 21 ms stall as ~4.6 ms
+            // and the event is lost. stall_us_since falls back to the 1 ms tick
+            // past 12 ms instead of mis-reporting across the wrap.
+            uint32_t wake_us = stall_us_since(s_wake_mark);
             stall_max(&g_stall.wake_peak_us, wake_us);
             if (wake_us > 5000U) g_stall.wake_over5ms++;
         }
-#endif
 #endif
 #ifdef HHKB_SCAN_DIAGNOSTICS
         if (notifications > 1) s_matrix_scan_deadline_misses += notifications - 1;

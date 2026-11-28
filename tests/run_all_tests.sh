@@ -127,6 +127,11 @@ if [[ -f "${SCRIPT_DIR}/keyboards/hhkb/modules/ec/rapid_trigger.c" ]]; then
         "${HHKB_TEST_DIR}/test_sof_lock.c" -o "${HHKB_TEST_DIR}/test_sof_lock"
     "${HHKB_TEST_DIR}/test_sof_lock"
     rm -f "${HHKB_TEST_DIR}/test_sof_lock"
+    clang -std=c11 -Wall -Wextra -Werror -O2 -DHHKB_STALL_DIAG=1 -I "${HHKB_TEST_DIR}/stall_diag_mocks" \
+        -I "${SCRIPT_DIR}/keyboards/hhkb" "${HHKB_TEST_DIR}/test_stall_diag.c" \
+        -o "${HHKB_TEST_DIR}/test_stall_diag"
+    "${HHKB_TEST_DIR}/test_stall_diag"
+    rm -f "${HHKB_TEST_DIR}/test_stall_diag"
     clang -std=c11 -Wall -Wextra -Werror -O2 -I "${HHKB_MODULES_DIR}/ec" \
         "${HHKB_TEST_DIR}/test_idle_scan.c" -o "${HHKB_TEST_DIR}/test_idle_scan"
     "${HHKB_TEST_DIR}/test_idle_scan"

@@ -36,6 +36,32 @@ static inline uint32_t stall_us_since(stall_mark_t m) {
 static inline void stall_max(volatile uint32_t *peak, uint32_t v) {
     if (v > *peak) *peak = v;
 }
+
+// Small ring of recent stall events (diagnostics only). Keeps the newest
+// STALL_RING_CAP events and drops the oldest on overflow; used by the host
+// harness (tests/hhkb/test_stall_diag.c) to pin the wrap-safe wake metric.
+#define STALL_RING_CAP 8
+typedef struct { uint32_t tick_ms; uint8_t kind; uint32_t us; } stall_event_t;
+typedef struct { stall_event_t ev[STALL_RING_CAP]; uint8_t head; uint8_t count; } stall_ring_t;
+
+static inline void stall_ring_push(stall_ring_t *r, uint8_t kind, uint32_t us) {
+    r->ev[r->head].tick_ms = xTaskGetTickCount() * portTICK_PERIOD_MS;
+    r->ev[r->head].kind = kind;
+    r->ev[r->head].us = us;
+    r->head = (uint8_t)((r->head + 1u) % STALL_RING_CAP);
+    if (r->count < STALL_RING_CAP) r->count++;
+}
+
+// Drain the ring oldest-first into out[] and clear it. Returns the count.
+static inline uint8_t stall_ring_take(stall_ring_t *r, stall_event_t *out) {
+    uint8_t n = r->count;
+    for (uint8_t i = 0; i < n; i++)
+        out[i] = r->ev[(uint8_t)((r->head + STALL_RING_CAP - n + i) % STALL_RING_CAP)];
+    r->head = 0;
+    r->count = 0;
+    return n;
+}
+
 #define STALL_TIMED(peak, stmt) do { stall_mark_t m_ = stall_mark(); stmt; stall_max(&(peak), stall_us_since(m_)); } while (0)
 #else
 #define STALL_TIMED(peak, stmt) stmt

@@ -800,7 +800,9 @@ TickType_t vial_eeprom_poll_interval(void) {
     taskENTER_CRITICAL();
     bool dirty = s_eeprom_dirty;
     taskEXIT_CRITICAL();
-    return pdMS_TO_TICKS(dirty || vial_keyboard_eeprom_busy() ? 2 : 1000);
+    // Busy polls run at 20 ms so a multi-word save spreads its NVM stalls
+    // instead of coalescing them into one long flash-resident gap (~21 ms).
+    return pdMS_TO_TICKS(dirty || vial_keyboard_eeprom_busy() ? 20 : 1000);
 }
 
 void vial_init(void) {

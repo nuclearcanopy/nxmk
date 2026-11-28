@@ -122,6 +122,40 @@ int main(void) {
         assert(!rep);                                      /* ends released */
         assert(out_edges >= 2);                            /* real press and release got through */
     }
+
+    /* j) lock_n = 15: no raw stream, including one with injected 21 ms scan gaps
+     * (deferred-settings-save stalls), reports edges closer than 15 scans, and
+     * the first edge is immediate. The lockout is scan-indexed, so wall-clock
+     * gaps must not tighten edge spacing. */
+    {
+        enum { LOCK_N = 15 };
+        /* (j1) first edge is immediate even on a late first scan. */
+        lk_reset(); rep = false;
+        assert(step(true, &rep, LOCK_N) && rep);
+
+        /* (j2) raw streams whose samples bounce across 21 ms gaps. */
+        for (int trial = 0; trial < 400; trial++) {
+            lk_reset(); rep = false;
+            bool in = false, prev_in = false, prev_rep = false;
+            int last_edge = -1000, first_raw = -1, first_rep = -1;
+            for (int t = 0; t < 2000; t++) {
+                /* A 21 ms gap collapses a bounce into this scan's sample. */
+                if (rnd() % 32 == 0) in = (rnd() & 1) != 0;
+                else if (rnd() % (1 + (rnd() % 6 == 0 ? 3 : 40)) == 0) in = !in;
+                step(in, &rep, (uint8_t)LOCK_N);
+                if (in != prev_in && first_raw < 0) first_raw = t;
+                if (rep != prev_rep) {
+                    assert(t - last_edge >= LOCK_N);        /* never closer than 15 scans */
+                    if (first_rep < 0) first_rep = t;
+                    last_edge = t;
+                }
+                prev_in = in;
+                prev_rep = rep;
+            }
+            if (first_raw >= 0) assert(first_rep == first_raw);  /* first edge immediate */
+        }
+    }
+
     puts("rt_lockout: ok");
     return 0;
 }

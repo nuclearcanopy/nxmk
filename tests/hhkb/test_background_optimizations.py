@@ -43,14 +43,14 @@ static uint32_t *c_phys(unsigned off){(void)off;return &owner;}
         code += r'''
 int main(void){
  assert(vial_eeprom_poll_interval()==1000);
- s_settings_dirty=true;assert(vial_eeprom_poll_interval()==2);s_settings_dirty=false;
- s_eeprom_dirty=true;assert(vial_eeprom_poll_interval()==2);s_eeprom_dirty=false;
+ s_settings_dirty=true;assert(vial_eeprom_poll_interval()==20);s_settings_dirty=false;
+ s_eeprom_dirty=true;assert(vial_eeprom_poll_interval()==20);s_eeprom_dirty=false;
  s_reset_pending=true;assert(vial_eeprom_poll_interval()==2);s_reset_pending=false;
- c_pending=true;assert(vial_eeprom_poll_interval()==2);c_pending=false;
- c_packing=true;assert(vial_eeprom_poll_interval()==2);c_packing=false;
- c_target=1;assert(vial_eeprom_poll_interval()==2);c_target=-1;
- c_active=0;owner=0;assert(vial_eeprom_poll_interval()==2);
- owner=C_RESET;assert(vial_eeprom_poll_interval()==2);
+ c_pending=true;assert(vial_eeprom_poll_interval()==20);c_pending=false;
+ c_packing=true;assert(vial_eeprom_poll_interval()==20);c_packing=false;
+ c_target=1;assert(vial_eeprom_poll_interval()==20);c_target=-1;
+ c_active=0;owner=0;assert(vial_eeprom_poll_interval()==20);
+ owner=C_RESET;assert(vial_eeprom_poll_interval()==20);
  owner=1;assert(vial_eeprom_poll_interval()==1000);
  c_pending=true;c_abandoned=true;assert(vial_eeprom_poll_interval()==1000);c_abandoned=false;
  c_pending=true;c_blocked=true;assert(vial_eeprom_poll_interval()==1000);
