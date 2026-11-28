@@ -325,19 +325,35 @@ void tud_umount_cb(void) {
     usb_mounted = false;
 }
 
+static volatile bool s_remote_wakeup_en = false;
+
+bool usb_remote_wakeup_enabled(void) {
+    return s_remote_wakeup_en;
+}
+
+// Registered by the keyboard so the core needs no weak symbol (GCC 15 LTO
+// crashes on the weak definition under -flto).
+static void (*s_keyboard_resume_cb)(void);
+
+void usb_set_keyboard_resume_cb(void (*cb)(void)) {
+    s_keyboard_resume_cb = cb;
+}
+
 // Invoked when device is suspended
 void tud_suspend_cb(bool remote_wakeup_en) {
-    (void)remote_wakeup_en;
+    s_remote_wakeup_en = remote_wakeup_en;
     led_suspend();
     rgb_suspend();
 }
 
 // Re-send the current keyboard state if it changed while USB was suspended.
 void tud_resume_cb(void) {
+    s_remote_wakeup_en = false;
     led_resume();
     rgb_resume();
     extern void USB_HID_ResyncKeyboard(void);
     USB_HID_ResyncKeyboard();
+    if (s_keyboard_resume_cb) s_keyboard_resume_cb();
 }
 
 // This callback will be invoked when the host sends a SET_PROTOCOL request to switch between these modes.
