@@ -15,14 +15,17 @@ static uint16_t s_act_pm;
 static uint16_t s_raw;
 static uint16_t s_travel_pm;
 static bool s_key_pressed;
-/* Publish contract: the producer (matrix task) builds the frame during the
- * scan at its elevated priority, above the USB consumer, and never blocks
- * mid-build, so pass_end's writes are never observed partial. The consumer
- * copies under PRIMASK (PendSV masked), freezing this task, so a copy never
- * races a rebuild. s_frame (incl. s_seq in byte 11) is written before
- * s_dirty = true, and take_frame's clear cannot drop a frame published during
- * the copy because none can be published while PRIMASK is set. */
-static uint8_t s_frame[32];
+/* Frame publication: pass_end hides the buffer (s_dirty = false), rewrites it,
+ * then publishes (s_dirty = true); both are volatile so the flag stores cannot
+ * be reordered around the frame stores. The matrix task never blocks between
+ * pass_begin and pass_end (matrix and usbd both run at priority 2 on stm32l072
+ * and time slicing is off), and take_frame runs under PRIMASK in the USB task
+ * (SysTick and PendSV masked), so neither side can interleave with the other.
+ * Hide-before-rebuild keeps frames untorn even if priorities change: a
+ * consumer arriving mid-rebuild sees no pending frame, not a mix of two.
+ * Overwriting an unflushed frame is newest-wins by design; its seq gap is
+ * visible to the host. */
+static volatile uint8_t s_frame[32];
 static volatile bool s_dirty;
 static uint8_t s_seq;
 
@@ -79,6 +82,10 @@ void hhkb_stream_feed(uint8_t col, uint8_t row, uint16_t raw, uint16_t travel_pm
 void hhkb_stream_pass_end(void) {
     if (!s_enabled) return;
     if (s_active_col == 0xFF) return;
+    /* Hide the buffer while it is rebuilt: a consumer arriving mid-rebuild
+     * must see no pending frame instead of a mix of two frames. The skipped
+     * frame is the newest-wins overwrite; its seq gap is visible to the host. */
+    s_dirty = false;
     s_frame[0] = 0xA5; /* magic: VIA echoes start with 0x07/0x08/0x09 */
     s_frame[1] = 1;    /* version */
     s_frame[2] = s_key_pressed ? 0x01 : 0x00;

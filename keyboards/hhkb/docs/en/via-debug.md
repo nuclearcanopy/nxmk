@@ -172,9 +172,9 @@ with VIA echoes (`0x07`/`0x08`/`0x09`).
 | 3 | Column |
 | 4 | Row |
 | 5-6 | Raw ADC value, little-endian |
-| 7-8 | Travel, little-endian, 0..1000 over the full 4 mm (100 = 1 mm, 350 = 1.4 mm) |
+| 7-8 | Travel, little-endian, 0..1000 over the full 4 mm (250 = 1 mm, 350 = 1.4 mm), clamped at 1000 |
 | 9-10 | Actuation point, little-endian, same units |
-| 11 | Sequence number, wraps |
+| 11 | Sequence number, wraps; a gap marks dropped frames |
 | 12-31 | Zero |
 
 Viewer usage (stream frames drive the bar directly, no interpolation):

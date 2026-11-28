@@ -1,4 +1,5 @@
-"""Decode the fixed 12-byte analog depth stream frame (no hid import)."""
+"""Decode the 32-byte analog depth stream frame (first 12 bytes carry the
+fields; no hid import)."""
 from __future__ import annotations
 
 from dataclasses import dataclass

@@ -33,6 +33,11 @@ int main(void) {
     hhkb_stream_set_enabled(true); /* idempotent */
     assert(hhkb_stream_enabled());
 
+    /* No active key yet: nothing is built. */
+    hhkb_stream_pass_begin(350);
+    hhkb_stream_pass_end();
+    assert(!hhkb_stream_take_frame(frame));
+
     /* Press at (3,1) with travel 600 and actuation 350 pm. */
     hhkb_stream_pass_begin(350);
     hhkb_stream_feed(3, 1, 2000, 600, true);
@@ -112,6 +117,19 @@ int main(void) {
     assert(frame[3] == 3 && frame[4] == 1);
     assert(frame[2] & 0x01);
     assert(le16(&frame[9]) == 750);
+    assert(!hhkb_stream_take_frame(frame));
+
+    /* Two builds before one take: the newest frame wins and the seq gap
+     * shows the overwritten one. */
+    hhkb_stream_pass_begin(350);
+    hhkb_stream_feed(3, 1, 500, 100, true);
+    hhkb_stream_pass_end();
+    hhkb_stream_pass_begin(350);
+    hhkb_stream_feed(3, 1, 600, 200, true);
+    hhkb_stream_pass_end();
+    ++s_next_seq; /* the overwritten frame still consumed a seq */
+    take_checked(frame);
+    assert(le16(&frame[5]) == 600 && le16(&frame[7]) == 200);
     assert(!hhkb_stream_take_frame(frame));
 
     /* Disabling stops frame building; nothing new is left behind. */
