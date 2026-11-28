@@ -96,6 +96,14 @@ int main(void) {
     }
     assert(s_next_seq == 305);
 
+    /* Travel is clamped to the 1000 pm full scale (STREAM_TRAVEL_MAX). */
+    hhkb_stream_pass_begin(350);
+    hhkb_stream_feed(5, 0, 2000, 2500, true); /* over-range travel clamps */
+    hhkb_stream_pass_end();
+    take_checked(frame);
+    assert(frame[2] & 0x01);
+    assert(le16(&frame[7]) == 1000);
+
     /* A key pressed again after release becomes active again. */
     hhkb_stream_pass_begin(750);
     hhkb_stream_feed(3, 1, 900, 700, true);
