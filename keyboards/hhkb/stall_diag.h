@@ -39,7 +39,7 @@ static inline void stall_max(volatile uint32_t *peak, uint32_t v) {
 
 // Small ring of recent stall events (diagnostics only). Keeps the newest
 // STALL_RING_CAP events and drops the oldest on overflow; used by the host
-// harness (tests/hhkb/test_stall_diag.c) to pin the wrap-safe wake metric.
+// harness (tests/hhkb_classic/test_stall_diag.c) to pin the wrap-safe wake metric.
 #define STALL_RING_CAP 8
 typedef struct { uint32_t tick_ms; uint8_t kind; uint32_t us; } stall_event_t;
 typedef struct { stall_event_t ev[STALL_RING_CAP]; uint8_t head; uint8_t count; } stall_ring_t;

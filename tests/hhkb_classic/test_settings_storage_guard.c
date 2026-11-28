@@ -38,7 +38,7 @@ int main(void) {
     set_magic(bytes, 0x484b4345);
     assert(writable(bytes));
     set_magic(bytes, 0x484b4a45);
-    assert(!writable(bytes)); // ANSI must not own another model's data.
+    assert(!writable(bytes)); // ANSI must not own JIS data.
     assert(hhkb_settings_region_writable(bytes, 0x484b4a45, 264, 248, 260, 264));
     assert(hhkb_settings_owned_size(0x484b4a45, 0x484b4a45, 324, 248, 260, 264) == 324);
     set_magic(bytes, 0x484b4345);

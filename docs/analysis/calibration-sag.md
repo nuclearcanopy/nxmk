@@ -227,7 +227,7 @@ longer condemns a key; the calibration press threshold rises from
 at an eighth) and no longer reads idle drift as a press. The drift/spread
 gates stay unmeasured placeholders (see "Needs hardware" 2); the retry makes
 a wrong threshold cost one key, not the window. Host tests:
-`tests/hhkb/test_calibration_retry.py` (three of its four tests fail on the
+`tests/hhkb_classic/test_calibration_retry.py` (three of its four tests fail on the
 pre-fix tree). Hardware validation of the fix and of the sag check remain
 open.
 

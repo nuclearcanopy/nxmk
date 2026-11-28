@@ -3,7 +3,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
-from .hhkb_helpers import ROOT, function
+from .test_hybrid_button import ROOT, function
 
 
 class UsbRetryTest(unittest.TestCase):

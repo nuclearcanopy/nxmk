@@ -9,6 +9,13 @@ YELLOW='\033[1;33m'
 BOLD='\033[1m'
 NC='\033[0m'
 
+RUN_MATRIX=false
+for arg in "$@"; do
+    if [[ "$arg" == "--all" || "$arg" == "--matrix" ]]; then
+        RUN_MATRIX=true
+    fi
+done
+
 echo -e "${BOLD}====================================================${NC}"
 echo -e "${BOLD}              DMK Comprehensive Test Suite          ${NC}"
 echo -e "${BOLD}====================================================${NC}\n"
@@ -25,7 +32,7 @@ clang -std=c11 -Wall -Wextra -Werror -O2 -I "${SCRIPT_DIR}/dmk_core/include" \
 bash "${SCRIPT_DIR}/tests/run_runtime_tests.sh"
 
 # 1. C Core Unit Tests
-echo -e "${BOLD}[1/2] Running Host-Based C Core Unit Tests...${NC}"
+echo -e "${BOLD}[1/3] Running Host-Based C Core Unit Tests...${NC}"
 clang -Wall -Wextra -DMATRIX_REPORT_BATCH \
     -I "${SCRIPT_DIR}/tests" \
     -I "${SCRIPT_DIR}/tests/mocks" \
@@ -54,6 +61,76 @@ for heap_size in 3072 8192; do
 done
 rm -f "${SCRIPT_DIR}/tests/test_heap4_failure"
 clang -Wall -Wextra -I "${SCRIPT_DIR}/tests/mocks" -I "${SCRIPT_DIR}/dmk_core/include" \
+    -I "${SCRIPT_DIR}/dmk_core/config" -I "${SCRIPT_DIR}/dmk_core/drivers" \
+    "${SCRIPT_DIR}/tests/test_split_packet.c" -o "${SCRIPT_DIR}/tests/test_split_packet"
+"${SCRIPT_DIR}/tests/test_split_packet"
+rm -f "${SCRIPT_DIR}/tests/test_split_packet"
+clang -Wall -Wextra -DDMK_SPLIT_TEST -DNUM_ROWS_SPLIT=2 -DNUM_COLS_SPLIT=3 -DRGB_NUM=3 -DLED_PIN=1 \
+    -I "${SCRIPT_DIR}/tests/split_mocks" -I "${SCRIPT_DIR}/tests/mocks" \
+    -I "${SCRIPT_DIR}/dmk_core/include" -I "${SCRIPT_DIR}/dmk_core/config" \
+    -I "${SCRIPT_DIR}/dmk_core/features" -I "${SCRIPT_DIR}/dmk_core/drivers" \
+    "${SCRIPT_DIR}/tests/test_split_protocol.c" "${SCRIPT_DIR}/dmk_core/drivers/split.c" \
+    -o "${SCRIPT_DIR}/tests/test_split_protocol"
+"${SCRIPT_DIR}/tests/test_split_protocol"
+rm -f "${SCRIPT_DIR}/tests/test_split_protocol"
+clang -Wall -Wextra -DDMK_SPLIT_TEST -DSPLIT_RIGHT -DNUM_ROWS_SPLIT=2 -DNUM_COLS_SPLIT=3 -DRGB_NUM=3 -DLED_PIN=1 \
+    -I "${SCRIPT_DIR}/tests/split_mocks" -I "${SCRIPT_DIR}/tests/mocks" \
+    -I "${SCRIPT_DIR}/dmk_core/include" -I "${SCRIPT_DIR}/dmk_core/config" \
+    -I "${SCRIPT_DIR}/dmk_core/features" -I "${SCRIPT_DIR}/dmk_core/drivers" \
+    "${SCRIPT_DIR}/tests/test_split_protocol.c" "${SCRIPT_DIR}/dmk_core/drivers/split.c" \
+    -o "${SCRIPT_DIR}/tests/test_split_protocol"
+"${SCRIPT_DIR}/tests/test_split_protocol"
+rm -f "${SCRIPT_DIR}/tests/test_split_protocol"
+clang -Wall -Wextra -DNUM_ROWS_SPLIT=2 -DNUM_COLS_SPLIT=3 '-DLED_PINS={1,2,3}' \
+    -DLED_DEBUG=0 -DLED_HID_CAPS_LOCK=1 -DLED_ACTIVITY_PIN=0 -I "${SCRIPT_DIR}/tests/split_mocks" \
+    -I "${SCRIPT_DIR}/tests/mocks" -I "${SCRIPT_DIR}/dmk_core/include" \
+    -I "${SCRIPT_DIR}/dmk_core/config" -I "${SCRIPT_DIR}/dmk_core/features" \
+    -I "${SCRIPT_DIR}/dmk_core/drivers" "${SCRIPT_DIR}/tests/test_split_led.c" \
+    "${SCRIPT_DIR}/dmk_core/drivers/led.c" -o "${SCRIPT_DIR}/tests/test_split_led"
+"${SCRIPT_DIR}/tests/test_split_led"
+rm -f "${SCRIPT_DIR}/tests/test_split_led"
+for rx_pin in 1 2; do
+    clang -Wall -Wextra -DDMK_SPLIT_TEST -DMCU_nrf52840 -DSPLIT_UART_HARDWARE \
+        -DSPLIT_TX_PIN=1 -DSPLIT_RX_PIN="$rx_pin" -DNUM_ROWS_SPLIT=2 -DNUM_COLS_SPLIT=3 \
+        -I "${SCRIPT_DIR}/tests/split_mocks" -I "${SCRIPT_DIR}/tests/mocks" \
+        -I "${SCRIPT_DIR}/dmk_core/include" -I "${SCRIPT_DIR}/dmk_core/config" \
+        -I "${SCRIPT_DIR}/dmk_core/features" -I "${SCRIPT_DIR}/dmk_core/drivers" \
+        "${SCRIPT_DIR}/tests/test_split_nrf.c" "${SCRIPT_DIR}/platforms/nrf52840/split.c" \
+        -o "${SCRIPT_DIR}/tests/test_split_nrf"
+    "${SCRIPT_DIR}/tests/test_split_nrf"
+done
+rm -f "${SCRIPT_DIR}/tests/test_split_nrf"
+for rx_pin in 1 2; do
+    connection=2
+    if [[ "$rx_pin" == 2 ]]; then connection=3; fi
+    clang -Wall -Wextra -DDMK_SPLIT_TEST -DMCU_rp2040 -DSPLIT_TX_PIN=1 \
+        -DSPLIT_RX_PIN="$rx_pin" -DSPLIT_CONNECTION_TYPE="$connection" \
+        -DNUM_ROWS_SPLIT=2 -DNUM_COLS_SPLIT=3 -I "${SCRIPT_DIR}/tests/split_mocks" \
+        -I "${SCRIPT_DIR}/tests/mocks" -I "${SCRIPT_DIR}/dmk_core/include" \
+        -I "${SCRIPT_DIR}/dmk_core/config" -I "${SCRIPT_DIR}/dmk_core/features" \
+        -I "${SCRIPT_DIR}/dmk_core/drivers" "${SCRIPT_DIR}/tests/test_split_pio.c" \
+        "${SCRIPT_DIR}/platforms/raspberrypi/split.c" -o "${SCRIPT_DIR}/tests/test_split_pio"
+    "${SCRIPT_DIR}/tests/test_split_pio"
+done
+rm -f "${SCRIPT_DIR}/tests/test_split_pio"
+for matrix_mode in direct row col; do
+    if [[ "$matrix_mode" == direct ]]; then
+        matrix_flags=(-DMATRIX_TYPE_DIRECT_PIN '-DDIRECT_PINS={0,1,2}')
+    elif [[ "$matrix_mode" == row ]]; then
+        matrix_flags=(-DMATRIX_TYPE_ROW2COL -DMATRIX_ACTIVE_LOW '-DROW_PINS={3}' '-DCOL_PINS={0,1,2}')
+    else
+        matrix_flags=(-DTEST_COL2ROW -DMATRIX_TYPE_COL2ROW -DMATRIX_ACTIVE_LOW '-DROW_PINS={0,1}' '-DCOL_PINS={3}')
+    fi
+    clang -Wall -Wextra -Wno-unused-function "${matrix_flags[@]}" \
+        -DNUM_ROWS_SPLIT=2 -DNUM_COLS_SPLIT=3 -I "${SCRIPT_DIR}/tests/split_mocks" \
+        -I "${SCRIPT_DIR}/tests/mocks" -I "${SCRIPT_DIR}/dmk_core/include" \
+        -I "${SCRIPT_DIR}/dmk_core/config" -I "${SCRIPT_DIR}/dmk_core/features" \
+        -I "${SCRIPT_DIR}/dmk_core/drivers" "${SCRIPT_DIR}/tests/test_split_direct_matrix.c" \
+        "${SCRIPT_DIR}/dmk_core/drivers/matrix.c" -o "${SCRIPT_DIR}/tests/test_split_matrix"
+    "${SCRIPT_DIR}/tests/test_split_matrix"
+done
+rm -f "${SCRIPT_DIR}/tests/test_split_matrix"
+clang -Wall -Wextra -I "${SCRIPT_DIR}/tests/mocks" -I "${SCRIPT_DIR}/dmk_core/include" \
     -I "${SCRIPT_DIR}/dmk_core/config" -I "${SCRIPT_DIR}/dmk_core/drivers" -I "${SCRIPT_DIR}/dmk_core/features" \
     "${SCRIPT_DIR}/tests/test_features.c" "${SCRIPT_DIR}/dmk_core/features/oneshot.c" \
     "${SCRIPT_DIR}/dmk_core/features/macros.c" -o "${SCRIPT_DIR}/tests/test_features"
@@ -71,8 +148,8 @@ clang -Wall -Wextra -Wno-unused-variable -DVIAL -DHHKB_GRAVE_ESCAPE=1 -DMCU_stm3
 rm -f "${SCRIPT_DIR}/tests/test_vial_keycodes"
 
 if [[ -f "${SCRIPT_DIR}/keyboards/hhkb/modules/ec/rapid_trigger.c" ]]; then
-    # HHKB host-only algorithm and EEPROM guard tests
-    HHKB_TEST_DIR="${SCRIPT_DIR}/tests/hhkb"
+    # HHKB Classic host-only algorithm and EEPROM guard tests
+    HHKB_TEST_DIR="${SCRIPT_DIR}/tests/hhkb_classic"
     HHKB_MODULES_DIR="${SCRIPT_DIR}/keyboards/hhkb/modules"
     clang -std=c11 -Wall -Wextra -Werror -O2 -I "${HHKB_MODULES_DIR}/ec" -I "${SCRIPT_DIR}/dmk_core/include" \
         "${HHKB_MODULES_DIR}/ec/rapid_trigger.c" "${HHKB_TEST_DIR}/test_rapid_trigger.c" \
@@ -110,7 +187,7 @@ if [[ -f "${SCRIPT_DIR}/keyboards/hhkb/modules/ec/rapid_trigger.c" ]]; then
         "${HHKB_MODULES_DIR}/ec/rapid_trigger.c" "${HHKB_TEST_DIR}/rapid_trigger_reference.c" \
         "${HHKB_TEST_DIR}/test_scan_processing.c" -o /tmp/dmk-scan-processing-test
     /tmp/dmk-scan-processing-test
-    clang -std=c11 -Wall -Wextra -Werror -O2 -I "${SCRIPT_DIR}/tests/mocks" \
+    clang -std=c11 -Wall -Wextra -Werror -O2 -I "${SCRIPT_DIR}/tests/split_mocks" \
         -I "${SCRIPT_DIR}/dmk_core/include" "${SCRIPT_DIR}/dmk_core/features/ec_curve.c" \
         "${HHKB_TEST_DIR}/test_ec_curve.c" -o "${HHKB_TEST_DIR}/test_ec_curve"
     "${HHKB_TEST_DIR}/test_ec_curve"
@@ -144,11 +221,30 @@ if [[ -f "${SCRIPT_DIR}/keyboards/hhkb/modules/ec/rapid_trigger.c" ]]; then
     done
 
 else
-    echo "HHKB sources absent; skipping HHKB firmware tests."
+    echo "HHKB Classic sources absent; skipping HHKB firmware tests."
+fi
+
+if [[ -f "${SCRIPT_DIR}/keyboards/le_capybara/modules/ec/cal_request.h" ]]; then
+    # le_capybara cross-task calibration request slot
+    CAPYBARA_TEST_DIR="${SCRIPT_DIR}/tests/le_capybara"
+    clang -std=c11 -Wall -Wextra -Werror -I "${SCRIPT_DIR}/keyboards/le_capybara/modules/ec" \
+        "${CAPYBARA_TEST_DIR}/test_cal_request.c" -o "${CAPYBARA_TEST_DIR}/test_cal_request"
+    "${CAPYBARA_TEST_DIR}/test_cal_request"
+    rm -f "${CAPYBARA_TEST_DIR}/test_cal_request"
 fi
 
 # 2. Python Tool Tests
-echo -e "${BOLD}[2/2] Running Python Tool Unit Tests...${NC}"
+echo -e "${BOLD}[2/3] Running Python Tool Unit Tests...${NC}"
 uv run python3 -m unittest discover -s "${SCRIPT_DIR}/tests" -p "test_*.py"
+
+# 3. JavaScript Editor / Web Wizard Tests
+echo -e "\n${BOLD}[3/3] Running Web Wizard & Editor Tests (Node.js)...${NC}"
+node --test "${SCRIPT_DIR}/tests/test_editor.js"
+
+# 4. Optional: Multi-Platform Build Matrix
+if [[ "$RUN_MATRIX" == true ]]; then
+    echo -e "\n${BOLD}[Optional] Running Multi-Platform CI Build Matrix...${NC}"
+    "${SCRIPT_DIR}/tests/test_build_matrix.sh"
+fi
 
 echo -e "\n${GREEN}${BOLD}🎉 All test suites completed successfully!${NC}\n"

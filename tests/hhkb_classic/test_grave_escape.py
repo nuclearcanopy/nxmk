@@ -4,7 +4,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from .hhkb_helpers import ROOT, function
+from .test_hybrid_button import ROOT, function
 
 
 class GraveEscapeTest(unittest.TestCase):
@@ -140,7 +140,7 @@ int main(void){
                                   'keyboards/hhkb/modules/ec'):
                     command += ['-I', str(ROOT / directory)]
                 command += [str(ROOT / path) for path in (
-                    'tests/hhkb/test_gesc_reports.c', 'dmk_core/drivers/usb.c',
+                    'tests/hhkb_classic/test_gesc_reports.c', 'dmk_core/drivers/usb.c',
                     'dmk_core/features/oneshot.c')]
                 subprocess.run(command + ['-o', str(exe)], check=True)
                 subprocess.run([str(exe)], check=True)
@@ -148,7 +148,6 @@ int main(void){
     def test_via_menu_and_eeprom_nibble(self):
         definition=json.loads((ROOT/'keyboards/hhkb/via.json').read_text())
         tab=next(x for x in definition['menus'][0]['content'] if x['label']=='Behavior')
-
         controls=[x for x in tab['content'] if x['type']=='toggle' and x['content'][2]>=57]
         self.assertEqual([x['content'][2] for x in controls],list(range(57,61)))
         ignore=next(x for x in tab['content'] if x['type']=='dropdown')

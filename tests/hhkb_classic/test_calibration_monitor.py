@@ -3,7 +3,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
-from .hhkb_helpers import ROOT, function
+from .test_hybrid_button import ROOT, function
 
 class CalibrationMonitorTest(unittest.TestCase):
     def test_deferred_monitor_and_calibration_schedule(self):
@@ -19,18 +19,8 @@ class CalibrationMonitorTest(unittest.TestCase):
 #define MATRIX_COLS 15
 #define MATRIX_ROWS ROWS
 #define NUM_KEYS (ROWS==5?69:60)
-#define MATRIX_MASK_WORDS ((MATRIX_COLS*MATRIX_ROWS+31)/32)
 #define RT_MIN_RANGE 150
 #define CAL_BASELINE_SAMPLES 16
-#define CAL_SETTLE_SCANS 16
-#define CAL_MAX_CAPTURE_SCANS 128
-#define CAL_DRIFT_ABS 8
-#define CAL_DRIFT_MEAN_DIV 64
-#define CAL_SPREAD_MAX 64
-#define CAL_UNSTABLE_LIMIT 3
-#define CAL_STATE_DONE 0xFFFFu
-#define TOPRE_TYPICAL_TRAVEL_COUNTS 2370U
-#define HHKB_CAL_BASE_MIN 20u
 #define DEBUG_FLAG_CAL 8
 #define HHKB_SCAN_TIMER_TICKS_PER_US 4
 static unsigned depth,formatted;
@@ -38,53 +28,40 @@ static bool in_matrix,enabled=true;
 #define taskENTER_CRITICAL() (++depth)
 #define taskEXIT_CRITICAL() (--depth)
 static uint16_t s_capture_base[15][ROWS],s_capture_peak[15][ROWS],s_cal_press_start_peak[15][ROWS];
-static uint16_t s_capture_first8[15][ROWS],s_capture_min[15][ROWS],s_capture_max[15][ROWS];
 static uint32_t s_calibrated_mask[3],s_cal_down_mask[3];
-static uint8_t s_cal_baseline_samples,s_cal_settle_scans,s_cal_windows;
-static bool s_capture_baseline,s_calibration_mode,s_cal_unstable;
-static char output[32768];
+static uint8_t s_cal_baseline_samples;
+static bool s_capture_baseline,s_calibration_mode;
+static char output[256];
 static bool hhkb_get_debug_flag(unsigned f){assert(f==8);return enabled;}
 static unsigned calibrated_key_count(void){unsigned n=0;for(unsigned i=0;i<3;i++)n+=__builtin_popcount(s_calibrated_mask[i]);return n;}
-static int keyboard_get_flat_key_index(unsigned row,unsigned col){
-#if ROWS==5
- static const unsigned populated[15]={29,27,29,31,29,29,31,29,31,31,31,31,31,31,31};
- if(!(populated[col]&(1u<<row)))return -1;
-#endif
- return col*ROWS+row;
-}
 static void debug_console_printf(const char *fmt,...){
  assert(!in_matrix && !depth);++formatted;
- va_list ap;va_start(ap,fmt);vsnprintf(output+strlen(output),sizeof(output)-strlen(output),fmt,ap);va_end(ap);
+ va_list ap;va_start(ap,fmt);vsnprintf(output,sizeof(output),fmt,ap);va_end(ap);
 }
 '''
         code+=source[source.index('enum { CAL_LOG_START'):source.index('void hhkb_calibration_start(void)')]
         for sig in ('void hhkb_calibration_start(', 'void hhkb_cal_accumulate_baseline(',
-                    'void hhkb_cal_record_peak(', 'bool hhkb_cal_is_capturing_baseline(',
-                    'void hhkb_cal_note_scan_period_change(', 'void hhkb_cal_decrement_samples('):
+                    'void hhkb_cal_record_peak(', 'void hhkb_cal_decrement_samples('):
             code+=function(source,sig)+'\n'
         code+=r'''
 static uint8_t rate,s_scan_rate_applied,s_scan_phase,s_scan_divider;
 static uint16_t s_scan_period_ticks;
-static bool s_scan_calibrating,s_scan_capturing;
+static bool s_scan_calibrating;
 static uint8_t hhkb_get_effective_scan_rate(void){return rate;}
 static bool hhkb_is_calibrating(void){return s_calibration_mode;}
 '''+function(matrix,'static void update_scan_period(')+r'''
 int main(void){
  rate=4;update_scan_period();assert(s_scan_period_ticks==4000 && s_scan_divider==1);
  in_matrix=true;hhkb_calibration_start();assert(!formatted && !depth);
- in_matrix=false;hhkb_cal_log_flush();assert(formatted==1 && strstr(output,"baseline..."));
- // Capture runs in the normal 1 ms regime even at rate 4 (aroum/dmk#18).
- update_scan_period();assert(s_scan_period_ticks==4000 && s_scan_divider==1);
+ in_matrix=false;hhkb_cal_log_flush();assert(formatted==1 && strstr(output,"Capturing"));
+ update_scan_period();assert(s_scan_period_ticks==4000 && s_scan_divider==2);
  in_matrix=true;
- for(unsigned pass=0;pass<32;pass++){ // 16 settle scans + 16 capture scans
+ for(unsigned pass=0;pass<16;pass++){
   for(unsigned c=0;c<15;c++)for(unsigned r=0;r<ROWS;r++)hhkb_cal_accumulate_baseline(c,r,400);
   hhkb_cal_decrement_samples();
  }
  assert(!s_capture_baseline && formatted==1);
- // The deep-press phase keeps the rate-4 USB service window.
- update_scan_period();assert(s_scan_period_ticks==4000 && s_scan_divider==2);
- in_matrix=false;hhkb_cal_log_flush();
- assert(formatted==2+NUM_KEYS && strstr(output,"baseline ok"));
+ in_matrix=false;hhkb_cal_log_flush();assert(formatted==2 && strstr(output,"Baseline captured"));
  for(unsigned c=0;c<15;c++)for(unsigned r=0;r<ROWS;r++){
 #if ROWS==5
   static const unsigned populated[15]={29,27,29,31,29,29,31,29,31,31,31,31,31,31,31};

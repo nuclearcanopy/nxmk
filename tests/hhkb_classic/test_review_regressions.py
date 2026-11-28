@@ -3,7 +3,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
-from .hhkb_helpers import ROOT, function
+from .test_hybrid_button import ROOT, function
 
 
 class ReviewRegressionTest(unittest.TestCase):
@@ -131,6 +131,7 @@ int main(void){
 #include <assert.h>
 #include <stdint.h>
 #include <stdbool.h>
+#define ADC_CR_ADSTP 1
 #define ADC_CR_ADSTART 2
 #define ADC_CFGR1_AUTOFF 1
 #define ADC_ISR_EOC 1
@@ -138,8 +139,9 @@ static struct {uint32_t CR,ISR,CFGR1,DR;} adc;
 #define ADC1 (&adc)
 ''' + sample + r'''
 int main(void){
- adc.DR=1234;
- adc.ISR=ADC_ISR_EOC; // Completion left by a timed-out sample must be discarded.
+ adc.DR=1234;adc.CR=ADC_CR_ADSTP;
+ assert(!adc_start_sample());
+ adc.CR=0;adc.ISR=ADC_ISR_EOC; // Stale completion must also be discarded.
  assert(adc_start_sample());assert(adc_finish_sample()==UINT16_MAX);
  adc.ISR=ADC_ISR_EOC;assert(adc_finish_sample()==1234);
 }
@@ -174,13 +176,12 @@ int main(void){
 static unsigned restarts,decrements;
 static void hhkb_calibration_start(void){++restarts;}
 static void hhkb_cal_decrement_samples(void){++decrements;}
-static void frame(bool capture,bool *capture_failed){
+static void frame(bool capture,bool capture_failed){
 ''' + block + r'''
 }
 int main(void){
- bool failed;
- failed=true;frame(true,&failed);assert(restarts==1 && decrements==0);
- failed=false;frame(true,&failed);assert(restarts==1 && decrements==1);
- failed=true;frame(false,&failed);assert(restarts==1 && decrements==1);
+ frame(true,true);assert(restarts==1 && decrements==0);
+ frame(true,false);assert(restarts==1 && decrements==1);
+ frame(false,true);assert(restarts==1 && decrements==1);
 }
 ''')

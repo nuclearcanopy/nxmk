@@ -3,7 +3,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from .hhkb_helpers import ROOT, function
+from .test_hybrid_button import ROOT, function
 
 class SofStateTest(unittest.TestCase):
     def test_period_range_and_disconnect_reset(self):
