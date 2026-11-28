@@ -15,6 +15,13 @@ static uint16_t s_act_pm;
 static uint16_t s_raw;
 static uint16_t s_travel_pm;
 static bool s_key_pressed;
+/* Publish contract: the producer (matrix task) builds the frame during the
+ * scan at its elevated priority, above the USB consumer, and never blocks
+ * mid-build, so pass_end's writes are never observed partial. The consumer
+ * copies under PRIMASK (PendSV masked), freezing this task, so a copy never
+ * races a rebuild. s_frame (incl. s_seq in byte 11) is written before
+ * s_dirty = true, and take_frame's clear cannot drop a frame published during
+ * the copy because none can be published while PRIMASK is set. */
 static uint8_t s_frame[32];
 static volatile bool s_dirty;
 static uint8_t s_seq;
