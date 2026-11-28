@@ -174,12 +174,13 @@ int main(void){
 static unsigned restarts,decrements;
 static void hhkb_calibration_start(void){++restarts;}
 static void hhkb_cal_decrement_samples(void){++decrements;}
-static void frame(bool capture,bool capture_failed){
+static void frame(bool capture,bool *capture_failed){
 ''' + block + r'''
 }
 int main(void){
- frame(true,true);assert(restarts==1 && decrements==0);
- frame(true,false);assert(restarts==1 && decrements==1);
- frame(false,true);assert(restarts==1 && decrements==1);
+ bool failed;
+ failed=true;frame(true,&failed);assert(restarts==1 && decrements==0);
+ failed=false;frame(true,&failed);assert(restarts==1 && decrements==1);
+ failed=true;frame(false,&failed);assert(restarts==1 && decrements==1);
 }
 ''')

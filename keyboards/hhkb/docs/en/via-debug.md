@@ -150,50 +150,6 @@ The six diagnostic toggles are flags saved with the other settings; all
 default off. Dynamic labels (curve status, calibration status, EEPROM status)
 are read only when you switch menu or reload VIA.
 
-## Depth stream (ids 40/41)
-
-Value ID 40 enables the 500 Hz analog depth stream used by the
-[`tools/hhkb/depth_viewer`](../../../../tools/hhkb/depth_viewer/README.md)
-viewer (1 = on, 0 = off; any other value is rejected). ID 41 is a read-only
-capability probe and returns 1. Both are RAM-only: nothing is saved to
-EEPROM, enabling never marks the settings dirty, and the stream is off at
-boot and after every replug.
-
-While enabled, a scan pass every 2 ms (and the pass right after any press or
-release) pushes one 32-byte frame on the VIAL IN endpoint (report ID 0), but
-only while some key is active. Byte 0 is `0xA5`, so frames cannot collide
-with VIA echoes (`0x07`/`0x08`/`0x09`).
-
-| Bytes | Field |
-| --- | --- |
-| 0 | Magic `0xA5` |
-| 1 | Version, 1 |
-| 2 | Flags, bit 0 = pressed |
-| 3 | Column |
-| 4 | Row |
-| 5-6 | Raw ADC value, little-endian |
-| 7-8 | Travel, little-endian, 0..1000 over the full 4 mm (250 = 1 mm, 350 = 1.4 mm), clamped at 1000 |
-| 9-10 | Actuation point, little-endian, same units |
-| 11 | Sequence number, wraps; a gap marks dropped frames |
-| 12-31 | Zero |
-
-Viewer usage (stream frames drive the bar directly, no interpolation):
-
-```sh
-uv run --with hidapi python3 tools/hhkb/depth_viewer/viewer.py --backend stream
-```
-
-`--backend auto` probes id 41 and picks the stream when the firmware answers
-1, falling back to the polling backend otherwise:
-
-```sh
-uv run --with hidapi python3 tools/hhkb/depth_viewer/viewer.py --backend auto
-```
-
-Stream frames interleave with VIA responses on the same IN endpoint and
-desync a live Vial GUI; close Vial (and anything else talking VIA) while
-streaming.
-
 ## Travel curve
 
 When enabled, a monotonic piecewise cubic curve through 0 mm, the three ADC

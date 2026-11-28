@@ -12,6 +12,8 @@ class ScanPipelineTest(unittest.TestCase):
         pending_type = source[source.index('typedef struct {'):source.index('// Normalize once')]
         processing = function(source, 'void scan_prepare_pending(') + '\n' + function(source, 'bool scan_process_pending(')
         reporting = function(source, 'void scan_report_pending(')
+        cal_reporting = function(source, 'void scan_cal_report(')
+        prepare = function(source, 'void scan_prepare_pass(')
         scanner = function(source, 'bool hhkb_matrix_scan_raw(')
         harness = r'''
 #include <assert.h>
@@ -106,30 +108,9 @@ static void hhkb_debug_feed_sample(unsigned col,unsigned row,unsigned val,unsign
  assert(travel==rt_normalize_curve(&reference[col][row],val,ec_curve_lut));
  assert(down==reference[col][row].down);++debug_index;++reports;
 }
-static bool stream_on;
-static unsigned stream_index,stream_in_pass;
-static bool hhkb_stream_enabled(void){return stream_on;}
-static void hhkb_stream_pass_begin(uint16_t act_pm){
- assert(!primask && !converting && stream_in_pass==0);
- assert(act_pm==cfg.act_pm);
-}
-static void hhkb_stream_feed(uint8_t col,uint8_t row,uint16_t val,uint16_t travel,bool down){
- assert(!primask && !converting);
- while(stream_index==fault)++stream_index;
- assert(col==columns[stream_index] && row==rows[stream_index]);
- assert(val==raw[stream_index]);
- assert(travel==rt_normalize_curve(&reference[col][row],val,ec_curve_lut));
- assert(down==reference[col][row].down);++stream_index;++stream_in_pass;
-}
-static void hhkb_stream_pass_end(void){
- assert(!primask && !converting);
- assert(stream_in_pass==KEYS-(fault<KEYS));
- stream_in_pass=0;
-}
 static void hhkb_calibration_start(void){assert(!primask && !converting);++restarts;}
-static void hhkb_cal_decrement_samples(void){assert(!primask && !converting);++decrements;}
-'''
-        harness += pending_type + processing + '\n' + reporting + '\n' + scanner
+static void hhkb_cal_decrement_samples(void){assert(!primask && !converting);++decrements;}'''
+        harness += pending_type + processing + '\n' + reporting + '\n' + cal_reporting + '\n' + prepare + '\n' + scanner
         harness += r'''
 int main(void){
  (void)hhkb_hybrid_on_battery;(void)d;
@@ -153,7 +134,6 @@ int main(void){
    for(unsigned col=0;col<MATRIX_COLS;++col)for(unsigned row=0;row<MATRIX_ROWS;++row){rt_key_reset(&s_rt_keys[col][row]);rt_key_reset(&reference[col][row]);}}
   adc.CFGR1=(pass%2)?ADC_CFGR1_AUTOFF:0;
   debug=pass%4!=0;capture=pass%6==0;calibrating=capture || pass%6==1;
-  stream_on=pass%5==2;
   fault=pass%12==0?(pass?0:KEYS-1):(pass%7==0?pass*17%KEYS:1000);
   scan_rate=(pass*3)%8;
   static const uint8_t lock_model[7]={1,1,3,5,15,2,1};
@@ -168,7 +148,7 @@ int main(void){
    if(rt_lockout(&reference[col][row],down,(previous>>col)&1u,lock_n))expected[row]|=1u<<col;else expected[row]&=~(1u<<col);
    changed|=previous!=expected[row];
   }
-  starts=finishes=reports=captures=peaks=0;reported_index=debug_index=0;stream_index=0;
+  starts=finishes=reports=captures=peaks=0;reported_index=debug_index=0;
   unsigned before_restart=restarts,before_decrement=decrements;
   assert(hhkb_matrix_scan_raw(matrix)==changed);
   assert(starts==KEYS && finishes==KEYS-(fault<KEYS));
@@ -181,7 +161,7 @@ int main(void){
   assert(!primask && !converting);
   // A second full acquisition at the same tick keeps key processing live
   // while the 20-ms telemetry gate suppresses all per-key debug callbacks.
-  starts=finishes=reports=captures=peaks=0;reported_index=debug_index=0;stream_index=0;
+  starts=finishes=reports=captures=peaks=0;reported_index=debug_index=0;
   changed=false;
   for(unsigned i=0;i<KEYS;++i){
    unsigned col=columns[i],row=rows[i];

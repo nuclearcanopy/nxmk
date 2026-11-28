@@ -1,5 +1,4 @@
 #include "classic_matrix.h"
-#include "depth_stream.h"
 #include "sof_lock.h"
 #ifdef HHKB_COMPACT_STORAGE
 #include "hhkb_compact_storage.h"
@@ -75,18 +74,6 @@ bool via_custom_value_command_kb(uint8_t const *request, uint8_t *response) {
         }
         if (!ec_curve_set(id, val)) return false;
         hhkb_settings_mark_dirty();
-        return true;
-    }
-    // Depth stream (RAM only: never mark settings dirty).
-    if (id == 40) {
-        if (is_get) response[3] = hhkb_stream_enabled();
-        else if (val <= 1) hhkb_stream_set_enabled(val != 0);
-        else return false;
-        return true;
-    }
-    if (id == 41) {
-        if (!is_get) return false;
-        response[3] = 1;
         return true;
     }
     if (id < 1 || id > 29) return false;

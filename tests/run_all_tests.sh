@@ -115,12 +115,6 @@ if [[ -f "${SCRIPT_DIR}/keyboards/hhkb/modules/ec/rapid_trigger.c" ]]; then
         "${HHKB_TEST_DIR}/test_ec_curve.c" -o "${HHKB_TEST_DIR}/test_ec_curve"
     "${HHKB_TEST_DIR}/test_ec_curve"
     rm -f "${HHKB_TEST_DIR}/test_ec_curve"
-    clang -std=c11 -Wall -Wextra -Werror -O2 -I "${SCRIPT_DIR}/tests/mocks" \
-        -I "${SCRIPT_DIR}/dmk_core/include" -I "${HHKB_MODULES_DIR}/ec" \
-        "${HHKB_MODULES_DIR}/ec/depth_stream.c" "${HHKB_TEST_DIR}/test_depth_stream.c" \
-        -o "${HHKB_TEST_DIR}/test_depth_stream"
-    "${HHKB_TEST_DIR}/test_depth_stream"
-    rm -f "${HHKB_TEST_DIR}/test_depth_stream"
     clang -std=c11 -Wall -Wextra -Werror -I "${HHKB_MODULES_DIR}/via_settings" \
         "${HHKB_TEST_DIR}/test_settings_storage_guard.c" -o "${HHKB_TEST_DIR}/test_settings_storage_guard"
     "${HHKB_TEST_DIR}/test_settings_storage_guard"

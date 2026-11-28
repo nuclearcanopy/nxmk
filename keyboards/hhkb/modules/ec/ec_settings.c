@@ -18,8 +18,6 @@ static void rt_mask_init(void);
 #include "classic_matrix.h"
 #include "settings_storage_guard.h"
 #include "usb_descriptors.h"
-#include "depth_stream.h"
-#include "tusb.h"
 #include "dip_switch.h"
 #include "layers.h"
 #include "stm32l0xx.h"
@@ -866,29 +864,6 @@ void hhkb_debug_flush_sample(void) {
         debug_console_printf("[EC] R%uC%u r=%u b=%u p=%u t=%u%% %s\r\n",
             row, col, raw, s_cal_baseline[col][row], s_cal_peak[col][row], norm / 10, down ? "DN" : "UP");
 }
-
-#ifdef VIAL
-// HID interface order, mirroring the configuration descriptor enum in
-// usb_descriptors.c (keyboard first, then the VIAL raw HID interface).
-enum {
-    ITF_NUM_KEYBOARD = 0,
-    ITF_NUM_VIAL,
-};
-
-// USB task hook, right after vial_flush_pending_report() so VIA responses win
-// the IN endpoint. One depth frame per loop; a busy endpoint drops the frame.
-void vial_stream_flush_pending(void) {
-    if (!hhkb_stream_enabled()) return;
-    uint8_t frame[32];
-    uint32_t primask = __get_PRIMASK();
-    __disable_irq();
-    bool pending = hhkb_stream_take_frame(frame);
-    __set_PRIMASK(primask);
-    if (!pending) return;
-    if (tud_hid_n_ready(ITF_NUM_VIAL))
-        tud_hid_n_report(ITF_NUM_VIAL, 0, frame, 32); // failure drops the frame
-}
-#endif
 
 void hhkb_get_debug_key_str(char *buf, size_t max_len) {
     dmk_snprintf(buf, max_len, "C%u R%u (%s)", s_dbg_col, s_dbg_row, s_dbg_down ? "Pressed" : "Released");

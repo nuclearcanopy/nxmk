@@ -78,8 +78,6 @@ void usb_report_diag_complete(uint8_t instance, uint8_t const *report, uint16_t 
 // Optional hooks (HHKB SOF-locked scan overrides these).
 __attribute__((weak)) void usb_keyboard_report_armed(void) {}
 __attribute__((weak)) void usb_xfer_complete_from_isr(void) {}
-// Overridden by the keyboard's depth stream module when it ships one.
-__attribute__((weak)) void vial_stream_flush_pending(void) {}
 
 // Resend current states after reconnect, even if no new event occurs.
 void USB_HID_ResyncKeyboard(void) {
@@ -255,7 +253,6 @@ static void usb_device_task(void *param) {
         extern void vial_flush_pending_report(void);
         extern void vial_eeprom_task(void);
         vial_flush_pending_report();
-        vial_stream_flush_pending();
         STALL_TIMED(g_stall.eeprom_max_us, vial_eeprom_task());
 #endif
 #ifdef DEBUG_CONSOLE_ENABLE
