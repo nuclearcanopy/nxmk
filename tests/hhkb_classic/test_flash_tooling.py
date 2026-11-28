@@ -18,7 +18,7 @@ GOOD_APP = b"\x00\x50\x00\x20\x09\x00\x01\x08" + bytes(4)  # valid Bank 2 vector
 
 
 def good_image():
-    return make_stm32_only(GOOD_APP)
+    return make_stm32_only(GOOD_APP, layout='ansi')
 
 
 def write_image(tmp, data, name="nxmk-test.hfb"):

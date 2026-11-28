@@ -43,8 +43,13 @@ class ViaRTPositionsTest(unittest.TestCase):
 
         via_positions = [tuple(map(int, key.split("\n")[0].split(",")))
                          for row in definition["layouts"]["keymap"] for key in row
-                         if isinstance(key, str)]
+                         if isinstance(key, str) and key.split("\n")[3] == "0,0"]
         self.assertEqual(positions, via_positions)
+        # The JIS variant covers matrix row 4 with the layout option 0,1.
+        jis_positions = [tuple(map(int, key.split("\n")[0].split(",")))
+                         for row in definition["layouts"]["keymap"] for key in row
+                         if isinstance(key, str) and key.split("\n")[3] == "0,1"]
+        self.assertEqual(len(jis_positions), 69)
 
         def commands(value):
             if isinstance(value, dict):

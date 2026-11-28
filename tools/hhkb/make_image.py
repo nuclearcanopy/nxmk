@@ -48,7 +48,7 @@ def image_name(tag, bin_sha256):
 def build_image(application, stock=None, stm32_only=False):
     """Assemble the container; same checks as patch_hybrid_hfb.py."""
     if stm32_only:
-        return make_stm32_only(application)
+        return make_stm32_only(application, layout="ansi")
     if stock is None:
         raise ValueError("no factory template: pass --stock or set HHKB_STOCK_HFB")
     return patch(stock, application)

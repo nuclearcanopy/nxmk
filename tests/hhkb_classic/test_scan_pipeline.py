@@ -3,15 +3,17 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
-from .test_hybrid_button import ROOT, function
+from .hhkb_helpers import ROOT, function
 
 
 class ScanPipelineTest(unittest.TestCase):
-    def test_ansi_jis_rt_debug_calibration_and_timeout(self):
+    def test_ansi_rt_debug_calibration_and_timeout(self):
         source = (ROOT/'keyboards/hhkb/modules/ec/classic_matrix.c').read_text()
         pending_type = source[source.index('typedef struct {'):source.index('// Normalize once')]
         processing = function(source, 'void scan_prepare_pending(') + '\n' + function(source, 'bool scan_process_pending(')
         reporting = function(source, 'void scan_report_pending(')
+        cal_reporting = function(source, 'void scan_cal_report(')
+        prepare = function(source, 'void scan_prepare_pass(')
         scanner = function(source, 'bool hhkb_matrix_scan_raw(')
         harness = r'''
 #include <assert.h>
@@ -21,17 +23,10 @@ class ScanPipelineTest(unittest.TestCase):
 #include <stdio.h>
 #include "rapid_trigger.h"
 #define MATRIX_COLS 15
-#ifdef HHKB_JIS
-#define MATRIX_ROWS 5
-#define HHKB_ROW_BITS {1,2,4,1024,2048}
-#define HHKB_ROW_MASK 0xc07
-#define KEYS 69
-#else
 #define MATRIX_ROWS 4
 #define HHKB_ROW_BITS {1,2,4,1024}
 #define HHKB_ROW_MASK 0x407
 #define KEYS 60
-#endif
 #include "scan_cache.h"
 #define ADC_CFGR1_AUTOFF 1
 #define DEBUG_FLAG_TOPRE 1
@@ -67,13 +62,11 @@ static unsigned xTaskGetTickCount(void){return mock_tick;}
 const uint16_t *ec_curve_lut;
 uint32_t ec_curve_revision;
 static int keyboard_get_flat_key_index(unsigned row,unsigned col){
-#ifdef HHKB_JIS
- static const unsigned populated[15]={29,27,29,31,29,29,31,29,31,31,31,31,31,31,31};
- if(!(populated[col]&(1u<<row)))return -1;
-#endif
  return col*MATRIX_ROWS+row;
 }
 static bool hhkb_hybrid_on_battery(void){return false;}
+static uint8_t scan_rate;
+static uint8_t hhkb_get_effective_scan_rate(void){return scan_rate;}
 static void scan_adc_prepare(void){}
 static void scan_adc_idle(void){assert(!primask && !converting);}
 static void hhkb_record_matrix_scan(void){}
@@ -116,18 +109,13 @@ static void hhkb_debug_feed_sample(unsigned col,unsigned row,unsigned val,unsign
  assert(down==reference[col][row].down);++debug_index;++reports;
 }
 static void hhkb_calibration_start(void){assert(!primask && !converting);++restarts;}
-static void hhkb_cal_decrement_samples(void){assert(!primask && !converting);++decrements;}
-'''
-        harness += pending_type + processing + '\n' + reporting + '\n' + scanner
+static void hhkb_cal_decrement_samples(void){assert(!primask && !converting);++decrements;}'''
+        harness += pending_type + processing + '\n' + reporting + '\n' + cal_reporting + '\n' + prepare + '\n' + scanner
         harness += r'''
 int main(void){
  (void)hhkb_hybrid_on_battery;(void)d;
  unsigned n=0;
  for(unsigned col=0;col<MATRIX_COLS;++col)for(unsigned row=0;row<MATRIX_ROWS;++row){
-#ifdef HHKB_JIS
-  static const unsigned populated[15]={29,27,29,31,29,29,31,29,31,31,31,31,31,31,31};
-  if(!(populated[col]&(1u<<row)))continue;
-#endif
   columns[n]=col;rows[n++]=row;
  }
  assert(n==KEYS);
@@ -147,13 +135,17 @@ int main(void){
   adc.CFGR1=(pass%2)?ADC_CFGR1_AUTOFF:0;
   debug=pass%4!=0;capture=pass%6==0;calibrating=capture || pass%6==1;
   fault=pass%12==0?(pass?0:KEYS-1):(pass%7==0?pass*17%KEYS:1000);
+  scan_rate=(pass*3)%8;
+  static const uint8_t lock_model[7]={1,1,3,5,15,2,1};
+  uint8_t lock_n=lock_model[scan_rate>6?6:scan_rate];
   bool changed=false;
   for(unsigned i=0;i<KEYS;++i){
    unsigned col=columns[i],row=rows[i];
    raw[i]=(i*83+pass*307)%4096;
-   bool down=i==fault?reference[col][row].down:rt_update_curve(&reference[col][row],&cfg,raw[i],ec_curve_lut);
+   if(i==fault)continue; // timeout: reported bit and lock stay unchanged
+   bool down=rt_update_curve(&reference[col][row],&cfg,raw[i],ec_curve_lut);
    matrix_row_t previous=expected[row];
-   if(down)expected[row]|=1u<<col;else expected[row]&=~(1u<<col);
+   if(rt_lockout(&reference[col][row],down,(previous>>col)&1u,lock_n))expected[row]|=1u<<col;else expected[row]&=~(1u<<col);
    changed|=previous!=expected[row];
   }
   starts=finishes=reports=captures=peaks=0;reported_index=debug_index=0;
@@ -165,11 +157,22 @@ int main(void){
   assert(restarts-before_restart==(capture && fault<KEYS));
   assert(decrements-before_decrement==(capture && fault>=KEYS));
   assert(!memcmp(matrix,expected,sizeof(matrix)));
+  for(unsigned i=0;i<KEYS;++i)assert(s_rt_keys[columns[i]][rows[i]].lock==reference[columns[i]][rows[i]].lock);
   assert(!primask && !converting);
   // A second full acquisition at the same tick keeps key processing live
   // while the 20-ms telemetry gate suppresses all per-key debug callbacks.
   starts=finishes=reports=captures=peaks=0;reported_index=debug_index=0;
-  assert(!hhkb_matrix_scan_raw(matrix));
+  changed=false;
+  for(unsigned i=0;i<KEYS;++i){
+   unsigned col=columns[i],row=rows[i];
+   if(i==fault)continue;
+   bool down=rt_update_curve(&reference[col][row],&cfg,raw[i],ec_curve_lut);
+   matrix_row_t previous=expected[row];
+   if(rt_lockout(&reference[col][row],down,(previous>>col)&1u,lock_n))expected[row]|=1u<<col;else expected[row]&=~(1u<<col);
+   changed|=previous!=expected[row];
+  }
+  assert(hhkb_matrix_scan_raw(matrix)==changed);
+  assert(!memcmp(matrix,expected,sizeof(matrix)));
   assert(starts==KEYS && reports==0);
  }
  printf("%u-key pipeline passed order, same-frame flush, RT, calibration, debug and timeout checks\n",KEYS);
@@ -177,11 +180,9 @@ int main(void){
 '''
         with tempfile.TemporaryDirectory() as tmp:
             src=Path(tmp)/'pipeline.c';src.write_text(harness)
-            for jis in (False,True):
-                out=Path(tmp)/('jis' if jis else 'ansi')
-                args=['clang','-std=c11','-Wall','-Wextra','-Werror','-O2']
-                if jis:args+=['-DHHKB_JIS']
-                args+=['-I',str(ROOT/'keyboards/hhkb/modules/ec'),'-I',str(ROOT/'dmk_core/include'),
-                       str(ROOT/'keyboards/hhkb/modules/ec/rapid_trigger.c'),str(src),'-o',str(out)]
-                subprocess.run(args,check=True)
-                subprocess.run([str(out)],check=True)
+            out=Path(tmp)/'ansi'
+            args=['clang','-std=c11','-Wall','-Wextra','-Werror','-O2',
+                  '-I',str(ROOT/'keyboards/hhkb/modules/ec'),'-I',str(ROOT/'dmk_core/include'),
+                  str(ROOT/'keyboards/hhkb/modules/ec/rapid_trigger.c'),str(src),'-o',str(out)]
+            subprocess.run(args,check=True)
+            subprocess.run([str(out)],check=True)

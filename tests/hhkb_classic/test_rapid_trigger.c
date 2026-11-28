@@ -15,6 +15,9 @@ static bool feed(int pm) { return rt_update(&key, &cfg, raw(pm)); }
 
 static void setup(bool rt) {
     rt_cfg_defaults(&cfg);
+    cfg.act_pm = 750;
+    cfg.press_pm = 30;
+    cfg.release_pm = 30;
     cfg.rt_enabled = rt;
     cfg.bottom_dz = 0;
     rt_key_set_range(&key, BASE, PEAK);
