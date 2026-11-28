@@ -116,40 +116,39 @@ the line count to spot console truncation.
 
 **Stall check (diagnostics image).** Flash the `HHKB_STALL_DIAG=1` image as
 described under
-[Update, recovery and persistence](#update-recovery-and-persistence). The
-`[STALL]` line prints once per second beside `[SCAN]` while Polling Rate
-Diagnostics is on, and exists only in this build (with
-`HHKB_SCAN_DIAGNOSTICS`, default). Values are peaks/counters for the last
-second and then cleared; at 12 ms or more the resolution is about 1 ms
-because the timer wraps at 16.4 ms (`keyboards/hhkb/stall_diag.h`).
+[Update, recovery and persistence](#update-recovery-and-persistence).
+In this build `[NOISE]`, `[SCAN]` and `[LAT]` are compiled out so `[STALL]`
+has the console budget; it prints as one compact line per second while
+Polling Rate Diagnostics is on. The console ring is 128 B and a message over
+127 B is dropped whole, which is why the line is compact. Values are
+peaks/counters for the last second and then cleared; at 12 ms or more the
+resolution is about 1 ms because the timer wraps at 16.4 ms
+(`keyboards/hhkb/stall_diag.h`).
 
 | Field | Meaning | Points to |
 | --- | --- | --- |
-| `eeprom_max` | longest `vial_eeprom_task()` call | flash write time (whole save job) |
-| `tud_max` | longest `tud_task_ext()` call | USB job length |
-| `flash n / fail / max` | EEPROM word writes, failures, longest single word write | flash write time |
-| `wake_peak` | longest delay from the scan timer firing to the matrix task running | wake latency |
+| `e` | longest `vial_eeprom_task()` call | flash write time (whole save job) |
+| `t` | longest `tud_task_ext()` call | USB job length |
+| `f n / fail / max` | EEPROM word writes, failures, longest single word write | flash write time |
+| `w` | longest delay from the scan timer firing to the matrix task running | wake latency |
 | `>5ms` | scans whose wake delay exceeded 5 ms | wake latency |
-| `adc_to` | ADC conversions that timed out | scan problem |
-| `scan_ovr` | scans containing at least one timed-out ADC read | scan problem |
-| `susp`, `pwrsave`, `sens_down` | USB suspended, power saving enabled, sensor board powered down | context |
+| `adc` | ADC conversions that timed out | scan problem |
+| `ovr` | scans containing at least one timed-out ADC read | scan problem |
+| trailing three digits | USB suspended, power saving enabled, sensor board powered down (in this order) | context |
 
-Search each capture for any second where `tud_max`, `eeprom_max`, `flash max`
-or `wake_peak` is roughly 20000 us or more together with a non-zero `miss` or
-`>5ms`, or `[LAT] age_max` around 20000 us or more. The threshold is a search
-heuristic, not a target: no stall measurement is recorded in this repository.
-Then attribute what you find: `tud_max` high with the rest small is the USB
-job; `flash max`/`eeprom_max` high with `flash n` non-zero is a flash write
-(trigger one deliberately by changing a VIA setting and waiting for the
-deferred save); `wake_peak` high with `>5ms` non-zero and the others small is
-the wake latency; several fields high at once: record all of them. All fields
-small and `miss=0` for a whole capture means "not seen under these
-conditions", not proof of absence.
+Search each capture for any second where `t` or `w` is roughly 20000 us or
+more together with a non-zero `>5ms`. The threshold is a search heuristic,
+not a target: no stall measurement is recorded in this repository.
+Then attribute what you find: `t` high with the rest small is the USB job;
+`f max`/`e` high with `f n` non-zero is a flash write (trigger one
+deliberately by changing a VIA setting and waiting for the deferred save);
+`w` high with `>5ms` non-zero and the others small is the wake latency;
+several fields high at once: record all of them. All fields small for a whole
+capture means "not seen under these conditions", not proof of absence.
 
-**Record.** Per run: `age_avg`/`age_max`/`lock`, the stall search result and
-which field carried it, the `[SCAN]`/`[RATE]` numbers, typing speed, whether
-a VIA change was made during the window, and for the analyzer runs the
-captured waveforms.
+**Record.** Per run: the stall search result and which field carried it,
+typing speed, whether a VIA change was made during the window, and for the
+analyzer runs the captured waveforms.
 
 ## EC sampling and calibration
 

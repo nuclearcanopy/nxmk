@@ -486,7 +486,7 @@ void vial_diag_task(void) {
         }
 
         if (hhkb_get_debug_flag(1U << 2)) { // DEBUG_FLAG_RATE
-#if HHKB_RT_DEADBAND
+#if HHKB_RT_DEADBAND && !HHKB_STALL_DIAG
             {
                 static uint8_t slot;
                 uint8_t col, row;
@@ -498,6 +498,7 @@ void vial_diag_task(void) {
             }
 #endif
 #ifdef HHKB_SCAN_DIAGNOSTICS
+#if !HHKB_STALL_DIAG
             uint32_t scan_us = 0, scan_max_us = 0, work_max_us = 0, missed = 0, q_full = 0;
             hhkb_get_scan_diagnostics(&scan_us, &scan_max_us, &work_max_us, &missed, &q_full);
             debug_console_printf("[SCAN] actual=%lu Hz | raw=%lu us (max %lu) work_max=%lu us | miss=%lu q_full=%lu (usb=%lu)\r\n",
@@ -513,8 +514,15 @@ void vial_diag_task(void) {
                                      (unsigned long)age_avg, (unsigned long)age_max, (long)err,
                                      (unsigned long)lock, (unsigned long)lead, (long)in_off);
             }
+#endif
 #if HHKB_STALL_DIAG
-            debug_console_printf("[STALL] eeprom_max=%lu us tud_max=%lu us | flash n=%lu fail=%lu max=%lu us | wake_peak=%lu us >5ms=%lu | adc_to=%lu scan_ovr=%lu | susp=%d pwrsave=%d sens_down=%d\r\n",
+            // Keep this line compact: the console ring is CONSOLE_BUF_SIZE-1
+            // (127) B usable and debug_console_write drops whole messages that
+            // do not fit, and the console drains only ~112 B/s. Labels:
+            // e=eeprom_max t=tud_max f=flash n/fail/max w=wake_peak
+            // >5ms=wake_over5ms adc=adc_timeouts ovr=scan_overruns, then
+            // susp/pwrsave/sens_down as %d%d%d.
+            debug_console_printf("[STALL] e=%lu t=%lu f=%lu/%lu/%lu w=%lu >5ms=%lu adc=%lu ovr=%lu %d%d%d\r\n",
                                  (unsigned long)g_stall.eeprom_max_us, (unsigned long)g_stall.tud_max_us,
                                  (unsigned long)g_stall.flash_calls, (unsigned long)g_stall.flash_fail,
                                  (unsigned long)g_stall.flash_max_us,
