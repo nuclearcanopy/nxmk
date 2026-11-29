@@ -72,8 +72,12 @@ void platform_init(void) {
     PWR->CR = (PWR->CR & ~PWR_CR_VOS) | PWR_CR_VOS_0; // Range 1
     while (PWR->CSR & PWR_CSR_VOSF);
 
-    // Flash latency: 1 wait state for 32MHz Range 1
-    FLASH->ACR |= FLASH_ACR_LATENCY;
+    // Flash latency: 1 wait state for 32MHz Range 1. Enable the prefetch
+    // buffer with it: at one wait state the buffer is what keeps sequential
+    // flash fetches from paying that state on every line, and only the
+    // matrix scan runs from SRAM. RM0376 requires setting latency before
+    // raising the clock, and prefetch may be enabled alongside it.
+    FLASH->ACR |= FLASH_ACR_LATENCY | FLASH_ACR_PRFTEN;
     while (!(FLASH->ACR & FLASH_ACR_LATENCY));
 
     // PLL configuration: HSI16 (16MHz) * 4 / 2 = 32MHz
