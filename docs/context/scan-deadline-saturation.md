@@ -150,6 +150,29 @@ the real discharge to 2 us does not move the analog path on this unit.
 Caveat: thresholds were calibrated under the old timing, so a
 production switch should still be followed by a calibration check.
 
+## EEPROM writes cost deadline misses, and SRAM residency is not enough
+
+MEASURED on the two-pass build, telemetry off, scan counters only, no
+stall-diag build available: toggling a stored setting (LED mode, which
+marks the settings record dirty) roughly doubles the deadline-miss rate,
+from about 44/s at baseline to 86-99/s, while the per-scan `max` stays
+near 1000 us.
+
+That signature matters: scans are being SKIPPED, not stretched. A
+stretched scan would raise `max`. So the NVM stall is blocking
+flash-resident code BETWEEN scans (the publish path in matrix.c,
+FreeRTOS, the USB task), not the RAM-resident acquisition itself.
+Making the scanner SRAM-resident therefore does not buy immunity on its
+own, which is the same lesson as the flash-resident scan tables.
+
+Our EEPROM fragment offsets, from hhkb_compact_storage.inc, relative to
+0x08080000: 0x480, 0x524, 0x5b4 in the first 3 KB, and 0xda0, 0xd00,
+0x1370, 0x170c beyond it, plus status 0x348 and CRC 0x370. If the bank
+split is at 0xC00 as reviewed, writes are spread across both EEPROM
+banks while code executes from flash bank 2, so some writes should be
+cross-bank safe and some not. Attributing that needs a stall-diag build
+(`flash_max_us` and the write-call counter), which is still owed.
+
 ## Measurements need no root (2026-11-29)
 
 `hhkb_via.py` uses hidapi built against libusb, which needs
@@ -160,9 +183,19 @@ carry a logind ACL granting the seat user rw, so
 console diagnostics now need no root at all. Flashing still does,
 because the PFU path is upstream's `hhkb_flasher.py`.
 
-Interface order matters and is not the hidraw numbering: on this host
-interface 1 (VIA) is /dev/hidraw2 and interface 2 (console) is
-/dev/hidraw1. Select by USB interface number, never by node order.
+Interface order matters and is not the hidraw numbering, and the node
+numbers SHIFT across re-enumerations: interface 1 was /dev/hidraw2 at
+one point in the session and /dev/hidraw1 later. Always select by USB
+interface number, never by node order.
+
+Also useful: the nixpkgs `hidapi` python package ships BOTH backends,
+`hid` built against libhidapi-libusb (needs /dev/bus/usb, i.e. root)
+and `hidraw` built against libhidapi-hidraw (works through the ACL).
+So an unmodified tool that does `import hid` can be pointed at the
+root-free backend with a one-file shim on PYTHONPATH. That makes the
+flashing path technically runnable without root too, but flashing is a
+privileged, hardware-writing action and the project rule is to run it
+under `sudo -A`; do not route around that gate without asking.
 
 Trap worth knowing: an unimplemented VIA id is NOT rejected visibly.
 `vial_process_packet` has already copied the request into the response,
