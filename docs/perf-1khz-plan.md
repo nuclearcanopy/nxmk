@@ -18,7 +18,8 @@ MEASURED on the AHUX01 ANSI unit, 14 s windows, VIA flag 24 only:
 | + steady fast path | 810 Hz | 1031 us | ~1930 us |
 | + flash prefetch | 849 Hz | ~1015 us | ~1740 us |
 | + EC telemetry off (flag 19) | 904 Hz | ~1012 us | ~1038 us |
-| + two-pass scan (lean Pass B) | **949 Hz** | **963 us** | 988 us |
+| + two-pass scan (lean Pass B) | 949 Hz | 963 us | 988 us |
+| + two-pass settle 2 us | **994 Hz** | **908 us** | 935 us |
 
 All rows above the last were measured with VIA debug flag 19 ON, which
 costs 55 Hz and creates the outlier. Verify flag 19 = 0 before trusting

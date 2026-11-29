@@ -75,7 +75,16 @@ benefit. Reconsider only alongside a phase-probe breakdown.
 | one-pass (default) | 904 Hz | 1013 us | 1037 us |
 | two-pass, first cut | 807 Hz | 1143 us | 1173 us |
 | two-pass, lean Pass B | **949 Hz** | **963 us** | 988 us |
-| two-pass, settle 2 us | built, not yet flashed | ~907 us DERIVED | |
+| two-pass, settle 2 us | **994 Hz** | **908-911 us** | 935 us |
+
+At 994 Hz the miss counter advances by about 1 per second, i.e. roughly
+994 of 1000 timer fires are serviced. Cycle is 1006 us: raw 908 plus
+about 98 us of publish and peer work, so it still spills a whole period
+about six times a second. Calling this 1 kHz is fair in practice but
+"zero missed generations" is NOT met; the honest statement is 994 Hz
+with about 6 skipped fires per second.
+
+Session total: 781 Hz -> 994 Hz.
 
 The first cut was SLOWER than one-pass. Cause, and a lesson worth
 keeping: Pass B built its `scan_pending_t` with an aggregate
