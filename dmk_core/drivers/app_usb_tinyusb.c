@@ -39,6 +39,12 @@ static void power_event_handler(nrfx_power_usb_evt_t event) {
 
 static TaskHandle_t s_usb_task_handle = NULL;
 
+#if defined(HHKB_SCAN_DIAGNOSTICS) && (INCLUDE_uxTaskGetStackHighWaterMark == 1)
+uint32_t usb_task_stack_hwm(void) {
+    return s_usb_task_handle ? uxTaskGetStackHighWaterMark(s_usb_task_handle) : 0;
+}
+#endif
+
 #ifndef KEYBOARD_REPORT_QUEUE_LENGTH
 #define KEYBOARD_REPORT_QUEUE_LENGTH 32
 #endif

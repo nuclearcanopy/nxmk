@@ -35,6 +35,13 @@ static StaticQueue_t s_matrix_queue_struct;
 
 static StaticTask_t s_keyboard_task_tcb;
 static StackType_t s_keyboard_task_stack[TASK_STACK_KEYBOARD];
+static TaskHandle_t s_keyboard_task_handle;
+
+#if defined(HHKB_SCAN_DIAGNOSTICS) && (INCLUDE_uxTaskGetStackHighWaterMark == 1)
+uint32_t keyboard_task_stack_hwm(void) {
+    return s_keyboard_task_handle ? uxTaskGetStackHighWaterMark(s_keyboard_task_handle) : 0;
+}
+#endif
 
 #if defined(RGB_NUM)
 static StaticTask_t s_rgb_task_tcb;
@@ -81,8 +88,9 @@ int main(void) {
 
     // Keyboard state machine, layer stack, and tap engine task
 #if (configSUPPORT_STATIC_ALLOCATION == 1)
-    if (xTaskCreateStatic(keyboard_task, "keyboard", TASK_STACK_KEYBOARD, NULL, TASK_PRIO_KEYBOARD,
-                          s_keyboard_task_stack, &s_keyboard_task_tcb) == NULL) {
+    if ((s_keyboard_task_handle = xTaskCreateStatic(keyboard_task, "keyboard", TASK_STACK_KEYBOARD, NULL,
+                                                    TASK_PRIO_KEYBOARD, s_keyboard_task_stack,
+                                                    &s_keyboard_task_tcb)) == NULL) {
         status = pdFAIL;
     }
 #else

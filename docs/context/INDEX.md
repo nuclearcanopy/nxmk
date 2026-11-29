@@ -9,3 +9,6 @@ matches the task.
 - `perf-audit-2026-11.md`: what the 2026-11 perf audit landed (LTO layout,
   sizes, ISR divide, keymap derivation), what was deliberately kept, and the
   hardware-gated Phase D items.
+- `scan-deadline-saturation.md`: raw scan ~1.1 ms > 1 kHz deadline (774-786
+  Hz effective), proven NOT caused by the audit, the upstream merge, or
+  settings; reference points and open leads.

@@ -602,6 +602,19 @@ void vial_diag_task(void) {
                                      (unsigned long)xfer_avg, (unsigned long)xfer_max,
                                      (long)err, (unsigned long)lock, (unsigned long)lead, (long)in_off);
             }
+#if (INCLUDE_uxTaskGetStackHighWaterMark == 1)
+            {
+                // Task stack high-water marks (free words): sizing evidence for
+                // TASK_STACK_* trims.
+                extern uint32_t hhkb_matrix_stack_hwm(void);
+                extern uint32_t keyboard_task_stack_hwm(void);
+                extern uint32_t usb_task_stack_hwm(void);
+                debug_console_printf("[STK] free mtx=%lu kbd=%lu usb=%lu\r\n",
+                                     (unsigned long)hhkb_matrix_stack_hwm(),
+                                     (unsigned long)keyboard_task_stack_hwm(),
+                                     (unsigned long)usb_task_stack_hwm());
+            }
+#endif
 #endif
 #if HHKB_STALL_DIAG
             // Keep this line compact: the console ring is CONSOLE_BUF_SIZE-1

@@ -35,7 +35,7 @@ static stall_mark_t volatile s_wake_mark;
 
 static matrix_row_t s_matrix_state[MATRIX_ROWS] = {0};
 static TaskHandle_t s_matrix_task;
-#if HHKB_RT_DEADBAND
+#if HHKB_RT_DEADBAND || defined(HHKB_SCAN_DIAGNOSTICS)
 uint32_t hhkb_matrix_stack_hwm(void) {
     return s_matrix_task ? uxTaskGetStackHighWaterMark(s_matrix_task) : 0;
 }

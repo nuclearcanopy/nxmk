@@ -79,8 +79,16 @@ Verification builds go in /tmp/nxmk-impl*; never touch build/hhkb-script
 
 ## Phase D: deferred (hardware or owner decision required)
 
-- [ ] D1. Task stack trims (matrix 384->256 w, usb/keyboard after HWM):
-      needs on-target high-water-mark readout via [EC] diag.
+2026-11-29 hardware session: audit image flashed and verified (id 65 works,
+settings retained, no scan regression vs baseline or pre-merge, marginally
+faster). Discovered pre-existing scan saturation: raw ~1.1 ms > 1 kHz
+deadline on ALL tested images; see docs/context/scan-deadline-saturation.md.
+D4 (timer+DMA scan) is now the structural fix for a real, measured problem,
+not just a CPU optimization.
+
+- [ ] D1. Task stack trims (matrix 384->256 w, usb/keyboard after HWM).
+      [STK] HWM diag line landed (usb_descriptors.c, prints free words for
+      all three tasks under HHKB_SCAN_DIAGNOSTICS); flash + readout pending.
 - [ ] D2. USB task 2 ms wait clamp relax + tickless engagement: needs
       enumeration/replug/suspend soak on hardware.
 - [ ] D3. Full-LTO variant (-4432 B): needs on-target scan timing check
