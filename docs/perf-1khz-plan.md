@@ -16,11 +16,19 @@ MEASURED on the AHUX01 ANSI unit, 14 s windows, VIA flag 24 only:
 | --- | ---: | ---: | ---: |
 | session start | 781 Hz | 1101 us | ~1930 us |
 | + steady fast path | 810 Hz | 1031 us | ~1930 us |
-| + flash prefetch | **849 Hz** | ~1015 us | ~1740 us |
+| + flash prefetch | 849 Hz | ~1015 us | ~1740 us |
+| + EC telemetry off (flag 19) | **904 Hz** | ~1012 us | **~1038 us** |
+
+All rows above the last were measured with VIA debug flag 19 ON, which
+costs 55 Hz and creates the outlier. Verify flag 19 = 0 before trusting
+any scan number.
 
 Target: 1000 Hz. DERIVED budget: the cycle is raw plus about 204 us of
 publish and peer-task work, quantised into whole 1 ms periods, so raw
 must fall to roughly 750-790 us for the whole cycle to fit one period.
+Revised with telemetry off: the cycle is 1106 us (raw 1012 plus ~94 us
+of overhead), so raw needs to reach about 906 us, roughly 106 us away,
+not the 235 us previously stated.
 
 Accounting identity, MEASURED and confirmed from source: `missed`
 counts `notifications - 1`, so serviced + piled = 1000 fires/s exactly
@@ -57,7 +65,14 @@ tail of an overrunning scan; do not read it as lost scheduling.
       went 30 s -> 60 s (the interface was observed taking 20-40 s to
       become claimable). Two tool tests updated, 160 tests pass.
       Pass still open: confirm on the next three real flashes.
-- [ ] 1.2 Explain the ~1900 us outlier. It is MEASURED, real and
+- [x] 1.2 Explain the ~1900 us outlier. SOLVED: EC telemetry, VIA debug
+      flag 19, left on in this unit's EEPROM. One scan every 20 ms ran
+      the full per-key normalize and debug feed for all 60 cells.
+      Turning it off removes the outlier entirely (max 1724 -> 1038 us)
+      and gains 55 Hz (849 -> 904 Hz). Also explains the historical
+      "21 ms recurrence". Details in
+      docs/context/scan-deadline-saturation.md. Original text follows.
+      ORIGINAL: It is MEASURED, real and
       period-independent (survives 500 Hz with zero misses), so it will
       blow any budget. Instrument per-scan: count row strobes actually
       issued, and timestamp first row, last sample and publish. A real

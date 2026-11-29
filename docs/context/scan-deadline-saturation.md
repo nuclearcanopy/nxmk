@@ -66,6 +66,31 @@ accounts for the difference.
 Not merged to main: it changes the sampling instant for no measured
 benefit. Reconsider only alongside a phase-probe breakdown.
 
+## SOLVED: the ~1900 us outlier was EC telemetry (2026-11-29)
+
+VIA debug flag 19 (DEBUG_FLAG_TOPRE, "EC Matrix Diagnostics") was ON in
+this unit's saved settings. When set, one scan every 20 ms runs the full
+per-key normalize and debug-feed path for all 60 cells inside
+hhkb_matrix_scan_raw. MEASURED, same unit, 14 s windows, flag 24 only:
+
+| flag 19 | rate | raw | max |
+| --- | ---: | ---: | ---: |
+| ON | 849 Hz | 1013 us | 1724 us |
+| OFF | **904 Hz** | 1012 us | **1038 us** |
+
+So it accounts for the entire outlier (max collapses to raw + 26 us, the
+scan becomes consistent) and for 55 Hz. It also explains the historical
+"~21 ms recurrence": a 20 ms wall-clock gate plus the scan duration.
+Period-independent, which is why it survived the 500 Hz test.
+
+The flag defaults to 0 in code (`ec_settings.c:116`, `:418`) and is
+restored from EEPROM (`:441`), so this was a stale persisted setting,
+not a code default.
+
+**Measurement hygiene rule: verify flag 19 is 0 before trusting any
+scan number.** Every figure recorded earlier in this session, including
+the 781 / 810 / 849 Hz progression, was taken with it ON.
+
 ## The 500 Hz discriminating test (2026-11-29, MEASURED)
 
 Set scan rate id 13 = 3 (2000 us period) over VIA, read the same
