@@ -37,7 +37,9 @@ TickType_t keyboard_platform_timeout(void) {
 #endif
 }
 void keyboard_platform_tick(TickType_t now) {
-    bool heartbeat = ((now / pdMS_TO_TICKS(500)) & 1U) != 0;
+    // 512 ms half-period at the 1 ms tick: a mask instead of a divide, since
+    // M0+ has no divider and this runs on every keyboard task wake.
+    bool heartbeat = (now & (TickType_t)512) != 0;
     bool mounted = tud_mounted();
     bool suspended = tud_suspended();
     bool power_saving_active = keyboard_power_saving_enabled() && (!mounted || suspended);
