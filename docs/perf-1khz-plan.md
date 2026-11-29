@@ -17,7 +17,8 @@ MEASURED on the AHUX01 ANSI unit, 14 s windows, VIA flag 24 only:
 | session start | 781 Hz | 1101 us | ~1930 us |
 | + steady fast path | 810 Hz | 1031 us | ~1930 us |
 | + flash prefetch | 849 Hz | ~1015 us | ~1740 us |
-| + EC telemetry off (flag 19) | **904 Hz** | ~1012 us | **~1038 us** |
+| + EC telemetry off (flag 19) | 904 Hz | ~1012 us | ~1038 us |
+| + two-pass scan (lean Pass B) | **949 Hz** | **963 us** | 988 us |
 
 All rows above the last were measured with VIA debug flag 19 ON, which
 costs 55 Hz and creates the outlier. Verify flag 19 = 0 before trusting
@@ -116,7 +117,16 @@ shortening the analog constants produced exactly zero.
         1 kHz. Pass B costs 16 cycles per idle key, 30 us for 60.
       - Errata compliance: scalar GPIO stores only (ES0292 2.1.5), and
         no ADC config register written during a scan (2.4.2, 2.4.4).
-- [ ] 2.2 Stateful equivalence test for the split. Replay complete raw
+- [x] 2.2 Equivalence test for the split. DONE by extending the existing
+      harness rather than writing a new one:
+      tests/hhkb_classic/test_scan_pipeline.py now builds itself twice,
+      one-pass and two-pass, against one reference model and requires
+      both to match the expected matrix and per-key lockout state after
+      every pass. It caught a real bug before it shipped (Pass B passing
+      live capture/calibrating flags and double-counting calibration).
+      One harness assertion was gated to one-pass because it encodes
+      that design's acquire/process overlap, not a correctness property.
+      ORIGINAL: Replay complete raw
       sequences through the old and new pipelines and compare matrix
       bits, chatter counters, rapid-trigger extrema and emitted events
       after every frame, including threshold boundaries, all-key
@@ -124,7 +134,10 @@ shortening the analog constants produced exactly zero.
       final-key handling. Credit: ChatGPT, who correctly noted our
       existing randomised test does not cover the new pipeline
       semantics.
-- [ ] 2.3 Measure on hardware: raw, rate, misses, outlier, and a typing
+- [ ] 2.3 Measure on hardware. PARTIALLY DONE: 949 Hz with settle 3 us
+      MEASURED; the settle 2 us image is built and packaged but not yet
+      flashed, and projects to ~1 kHz. Still owed: the 10 minute
+      zero-miss run and the typing fidelity check. ORIGINAL: raw, rate, misses, outlier, and a typing
       fidelity check. Pass: rate >= 990 Hz with zero missed generations
       over a 10 minute run, and no chatter or missed taps.
 

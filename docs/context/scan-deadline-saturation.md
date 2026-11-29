@@ -66,6 +66,33 @@ accounts for the difference.
 Not merged to main: it changes the sampling instant for no measured
 benefit. Reconsider only alongside a phase-probe breakdown.
 
+## MEASURED: the two-pass scan reaches 949 Hz (2026-11-29)
+
+`HHKB_TWO_PASS_SCAN=1`, telemetry off, 14 s windows, no root:
+
+| build | rate | raw | max |
+| --- | ---: | ---: | ---: |
+| one-pass (default) | 904 Hz | 1013 us | 1037 us |
+| two-pass, first cut | 807 Hz | 1143 us | 1173 us |
+| two-pass, lean Pass B | **949 Hz** | **963 us** | 988 us |
+| two-pass, settle 2 us | built, not yet flashed | ~907 us DERIVED | |
+
+The first cut was SLOWER than one-pass. Cause, and a lesson worth
+keeping: Pass B built its `scan_pending_t` with an aggregate
+initialiser and called `scan_prepare_pending`/`scan_report_pending`
+unconditionally. The one-pass loop deliberately assigns those fields
+individually (there is a comment in the source saying GCC emits a
+memset per key otherwise) and guards both helpers with
+`__builtin_expect(feed_travel, 0)`. Matching that was worth **180 us
+per scan**, i.e. 807 -> 949 Hz. Structure alone was not enough; the
+per-cell constant factor mattered as much.
+
+Remaining gap: cycle at 949 Hz is 1054 us, raw 963 plus about 91 us of
+publish and peer work, so raw needs about 909 us. The sweep measured
+each microsecond of row settle at about 56 us of raw, and upstream dmk
+already ships a 2 us settle, so `HHKB_TWO_PASS_SETTLE_US` defaults to 2
+and projects to roughly 907 us. Built and packaged, not yet measured.
+
 ## MEASURED: the delay sweep, and why two-pass is the answer (2026-11-29)
 
 Method: HHKB_SCAN_PHASE_DIAG build, VIA ids 68 (discharge us), 69

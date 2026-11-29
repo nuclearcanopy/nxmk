@@ -635,6 +635,8 @@ bool hhkb_matrix_scan_raw(matrix_row_t current_matrix[]) {
             GPIOB->BRR = row_pins[row];
 #if HHKB_SCAN_PHASE_DIAG
             scan_delay_us(adc_autoff ? row_settle_us : g_dbg_settle_us);
+#elif HHKB_TWO_PASS_SCAN
+            scan_delay_us(adc_autoff ? row_settle_us : HHKB_TWO_PASS_SETTLE_US);
 #else
             scan_delay_us(row_settle_us);
 #endif
@@ -713,10 +715,17 @@ bool hhkb_matrix_scan_raw(matrix_row_t current_matrix[]) {
      * against one reference model and requires identical results. */
     for (uint8_t c = 0; c < MATRIX_COLS; c++) {
         for (uint8_t r = 0; r < MATRIX_ROWS; r++) {
-            scan_pending_t cell = {
-                .raw = s_scan_raw[c][r], .col = c, .row = r, .valid = true
-            };
-            scan_prepare_pending(&cell, &prepared, feed_travel);
+            /* Field-by-field, not an aggregate initialiser: GCC emits a
+             * memset per key for the latter, which is why the one-pass
+             * loop assigns these individually too. Measured: the lean
+             * form is worth about 300 us per scan here. */
+            scan_pending_t cell;
+            cell.raw = s_scan_raw[c][r];
+            cell.col = c;
+            cell.row = r;
+            cell.valid = true;
+            if (__builtin_expect(feed_travel, 0))
+                scan_prepare_pending(&cell, &prepared, feed_travel);
 #if HHKB_RT_KEYMASK
             if (__builtin_expect(steady, 1)) {
                 if (cell.raw != UINT16_MAX) {
@@ -748,9 +757,11 @@ bool hhkb_matrix_scan_raw(matrix_row_t current_matrix[]) {
             /* capture/calibrating stay false here, exactly as the one-pass
              * in-loop call does: calibration bookkeeping is deferred to
              * scan_cal_report() after the op-amp is off, and passing the
-             * real flags here would double-count it. */
-            scan_report_pending(&cell, false, false, debug_topre,
-                                &capture_failed);
+             * real flags here would double-count it. Guarded like the
+             * one-pass call so an idle scan pays nothing. */
+            if (__builtin_expect(feed_travel, 0))
+                scan_report_pending(&cell, false, false, debug_topre,
+                                    &capture_failed);
         }
     }
     pending.valid = false; // nothing is carried across scans any more

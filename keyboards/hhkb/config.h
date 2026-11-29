@@ -206,6 +206,12 @@
 #ifndef HHKB_TWO_PASS_DISCHARGE_US
 #define HHKB_TWO_PASS_DISCHARGE_US 2
 #endif
+/* Row settle for the two-pass path. 2 us is what upstream dmk ships
+ * (86fba293), and the sweep measured each microsecond here at about
+ * 56 us of raw scan time, so this is the last lever to 1 kHz. */
+#ifndef HHKB_TWO_PASS_SETTLE_US
+#define HHKB_TWO_PASS_SETTLE_US 2
+#endif
 
 /* Per-key scan phase timing probes ([STK] p/q/u/w/m). Five TIM2 reads per
  * key inflate the scan by ~150 us: opt in only for timing investigations. */

@@ -50,6 +50,7 @@ static rt_key_t reference[MATRIX_COLS][MATRIX_ROWS];
 static hhkb_scan_cache_t s_scan_cache;
 static uint16_t s_cal_samples[MATRIX_COLS][MATRIX_ROWS];
 #define HHKB_TWO_PASS_DISCHARGE_US 2
+#define HHKB_TWO_PASS_SETTLE_US 2
 static __attribute__((unused)) uint16_t s_scan_raw[MATRIX_COLS][MATRIX_ROWS];
 static uint16_t raw[KEYS];
 static uint8_t columns[KEYS],rows[KEYS];
