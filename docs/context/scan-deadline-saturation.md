@@ -66,6 +66,44 @@ accounts for the difference.
 Not merged to main: it changes the sampling instant for no measured
 benefit. Reconsider only alongside a phase-probe breakdown.
 
+## Measurements need no root (2026-11-29)
+
+`hhkb_via.py` uses hidapi built against libusb, which needs
+/dev/bus/usb and therefore sudo, and the askpass prompt killed most
+measurement attempts this session. The kernel hidraw nodes already
+carry a logind ACL granting the seat user rw, so
+`tools/hhkb/via_hidraw.py` talks to them directly: settings and
+console diagnostics now need no root at all. Flashing still does,
+because the PFU path is upstream's `hhkb_flasher.py`.
+
+Interface order matters and is not the hidraw numbering: on this host
+interface 1 (VIA) is /dev/hidraw2 and interface 2 (console) is
+/dev/hidraw1. Select by USB interface number, never by node order.
+
+Trap worth knowing: an unimplemented VIA id is NOT rejected visibly.
+`vial_process_packet` has already copied the request into the response,
+so a GET of an unknown id echoes back and reads as a plausible value of
+0. `ViaHidraw.handled()` probes with a known byte to tell a real value
+from an echo. Without that, a sweep against the wrong firmware build
+silently "works" and reports nonsense.
+
+## Clean A/B/A baseline on one build (2026-11-29, MEASURED)
+
+prefetch + SRAM tables build, 14 s windows, no root, telemetry toggled
+in-place so the comparison is on one image:
+
+| condition | rate | raw | max |
+| --- | ---: | ---: | ---: |
+| 1 kHz, telemetry OFF | 904 Hz | 1012-1016 us | 1037-1045 us |
+| 1 kHz, telemetry ON | 849 Hz | 1012-1014 us | 1717-1724 us |
+| 500 Hz, telemetry OFF | 498 Hz | 1000-1001 us | 1028 us |
+
+With telemetry off, max minus raw is about 25 us: the scan is
+consistent and the outlier is entirely telemetry. At 500 Hz the miss
+counter is frozen (zero misses). Cycle at 904 Hz is 1106 us, i.e. raw
+1013 plus about 93 us of publish and peer work, so raw needs to reach
+roughly 907 us for 1 kHz, about 106 us away.
+
 ## SOLVED: the ~1900 us outlier was EC telemetry (2026-11-29)
 
 VIA debug flag 19 (DEBUG_FLAG_TOPRE, "EC Matrix Diagnostics") was ON in

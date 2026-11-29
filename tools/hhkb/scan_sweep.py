@@ -23,10 +23,10 @@ both "does two-pass pay" and "where does the analog floor sit". With
 --readings it also samples raw ADC values per cell through the EC
 telemetry stream, which is what detects an analog shift.
 
-Run every HID step in ONE invocation: separate sudo calls re-prompt.
+Needs no root: it talks to /dev/hidraw through via_hidraw.py.
 
-    sudo -A "$PY" tools/hhkb/scan_sweep.py
-    sudo -A "$PY" tools/hhkb/scan_sweep.py --readings
+    python3 tools/hhkb/scan_sweep.py
+    python3 tools/hhkb/scan_sweep.py --readings
 
 Tests: none. This drives firmware knobs and prints what the firmware
 reports; the logic worth testing lives in the firmware and in
@@ -42,43 +42,35 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import hhkb_via
+from via_hidraw import ViaHidraw, ConsoleHidraw, hidraw_nodes
 
 ID_TOPRE, ID_RATE = 19, 24
 ID_DISCHARGE, ID_SETTLE, ID_DEFER = 68, 69, 70
 
 
-def open_retry(fn, tries=12, delay=3.0):
-    """The VIA interface takes 20-40 s to become claimable after a flash."""
+def open_retry(factory, tries=12, delay=3.0):
+    """The node can take a few seconds to reappear after a reboot."""
     for attempt in range(tries):
         try:
-            return fn()
+            return factory()
         except Exception:
             if attempt == tries - 1:
                 raise
             time.sleep(delay)
 
 
-def collect(console, assembler, seconds, prefixes):
+def collect(console, seconds, prefixes):
     """Drain the console for a window and return matching lines."""
-    end = time.time() + seconds
-    lines = []
-    while time.time() < end:
-        report = bytes(console.read(32, 200))
-        if not report:
-            continue
-        for _, text in assembler.feed(time.time(), report):
-            if any(p in text for p in prefixes):
-                lines.append(text)
-    return lines
+    return [l for l in console.lines(seconds) if any(p in l for p in prefixes)]
 
 
-def point(via, console, assembler, discharge, settle, defer, seconds):
+def point(via, console, discharge, settle, defer, seconds):
     via.set(ID_DISCHARGE, discharge)
     via.set(ID_SETTLE, settle)
     via.set(ID_DEFER, 1 if defer else 0)
     time.sleep(1.5)  # let the cache and the rate counter settle
-    scans = collect(console, assembler, seconds, ("[SCAN]",))
+    console.lines(0.8)  # discard the transition
+    scans = collect(console, seconds, ("[SCAN]",))
     label = f"discharge={discharge:2d} settle={settle:2d} defer={int(defer)}"
     print(f"{label}: {scans[-1] if scans else 'no [SCAN] line'}")
     return scans[-1] if scans else None
@@ -92,7 +84,8 @@ def main(argv=None):
                         help="also stream per-cell raw ADC values at each point")
     args = parser.parse_args(argv)
 
-    via = hhkb_via.ViaDevice(open_retry(hhkb_via.open_via))
+    nodes = hidraw_nodes()
+    via = open_retry(lambda: ViaHidraw(nodes=nodes))
     saved = {i: via.get(i) for i in (ID_TOPRE, ID_RATE, ID_DISCHARGE,
                                      ID_SETTLE, ID_DEFER)}
     print("saved:", saved)
@@ -103,27 +96,32 @@ def main(argv=None):
     try:
         via.set(ID_TOPRE, 1 if args.readings else 0)
         via.set(ID_RATE, 1)
-        console = open_retry(hhkb_via.open_console)
-        assembler = hhkb_via.LineAssembler()
+        console = open_retry(lambda: ConsoleHidraw(nodes=nodes))
+        if not via.handled(ID_DISCHARGE):
+            raise SystemExit(
+                "VIA id 68 is not implemented by the running firmware: this "
+                "needs a HHKB_SCAN_PHASE_DIAG build. An unimplemented id "
+                "echoes the request, so it would otherwise read as 0."
+            )
 
         print("\n== one-pass: nominal window below the processing time ==")
         print("Expect no change: the logic already overruns the window.")
         for discharge in (2, 4, 6):
-            point(via, console, assembler, discharge, 3, False, args.seconds)
+            point(via, console, discharge, 3, False, args.seconds)
 
         print("\n== one-pass: window above the processing time ==")
         print("Expect raw to grow once the window exceeds the logic.")
         for discharge in (8, 10, 12):
-            point(via, console, assembler, discharge, 3, False, args.seconds)
+            point(via, console, discharge, 3, False, args.seconds)
 
         print("\n== two-pass prototype: logic moved out of the window ==")
         print("This is the only way to probe a real discharge under ~7 us.")
         for discharge in (2, 3, 4, 6, 8):
-            point(via, console, assembler, discharge, 3, True, args.seconds)
+            point(via, console, discharge, 3, True, args.seconds)
 
         print("\n== two-pass: settle sweep at the chosen discharge ==")
         for settle in (2, 3, 4):
-            point(via, console, assembler, 4, settle, True, args.seconds)
+            point(via, console, 4, settle, True, args.seconds)
 
         if args.readings:
             print("\n== raw readings, two-pass, short vs long discharge ==")
@@ -133,7 +131,7 @@ def main(argv=None):
                 via.set(ID_DISCHARGE, discharge)
                 via.set(ID_DEFER, 1)
                 time.sleep(2.0)
-                ec = collect(console, assembler, args.seconds, ("[EC]",))
+                ec = collect(console, args.seconds, ("[EC]",))
                 print(f"discharge={discharge}: " +
                       ("; ".join(ec[-4:]) if ec else "no [EC] lines"))
     finally:
