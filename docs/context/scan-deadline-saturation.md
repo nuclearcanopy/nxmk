@@ -49,8 +49,11 @@ prologue/epilogue overhead (mux writes, TIM2 reads, snapshot,
 scan_prepare_pass, final flush, publish).
 
 Candidates, cheapest first:
-1. Skip the ADSTP spin and ISR clear in `adc_start_sample` unless a prior
-   sample timed out (~12-30 us/scan, low risk).
+1. REJECTED: skipping the ADSTP spin and stale-EOC clear in
+   `adc_start_sample` unless a prior sample timed out saves only ~12-30
+   us/scan and breaks the reviewed invariant asserted by
+   test_review_regressions.test_adc_timeout_does_not_return_stale_dr
+   (a stale completion must always be discarded). Not worth it.
 2. Trim the fixed prologue/epilogue (revision-gate the per-scan snapshot
    and cfg prep, perf-audit F5).
 3. Row settle 3 -> 2 us (180 -> 120 us) ONLY with a scope A/B: the audit
