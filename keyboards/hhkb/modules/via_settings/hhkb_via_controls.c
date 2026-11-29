@@ -50,6 +50,19 @@ bool via_custom_value_command_kb(uint8_t const *request, uint8_t *response) {
         else if (request[0] != 0x07 || request[3] > 1 || !sof_lock_set_enabled(request[3] != 0)) return false;
         return true;
     }
+#if HHKB_SCAN_PHASE_DIAG
+    // Dev-only delay sweep: 68 = discharge window us, 69 = row settle us,
+    // 70 = defer per-key logic out of the window (two-pass prototype).
+    if (id >= 68 && id <= 70) {
+        extern volatile uint8_t g_dbg_discharge_us, g_dbg_settle_us, g_dbg_defer;
+        volatile uint8_t *knob = id == 68 ? &g_dbg_discharge_us
+                              : id == 69 ? &g_dbg_settle_us : &g_dbg_defer;
+        if (is_get) response[3] = *knob;
+        else if (val <= 40) *knob = val;
+        else return false;
+        return true;
+    }
+#endif
     if (id == 65) { // Bottom dead zone: above the 1..29 block, routed like the RT defaults.
         if (is_get) response[3] = hhkb_rt_get(id);
         else hhkb_rt_set(id, val);

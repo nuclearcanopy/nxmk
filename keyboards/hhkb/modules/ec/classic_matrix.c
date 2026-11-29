@@ -55,6 +55,21 @@ static inline uint16_t adc_finish_sample(void) {
     return (uint16_t)(ADC1->DR & 0x0FFF);
 }
 
+#if HHKB_SCAN_PHASE_DIAG
+/* Delay sweep (dev builds only): the wired discharge window and row
+ * settle become runtime-settable so one image can measure the analog
+ * floor and the raw-time sensitivity without a reflash per point. VIA
+ * ids 68 and 69, in microseconds. Defaults match the shipping path. */
+volatile uint8_t g_dbg_discharge_us = 4;
+volatile uint8_t g_dbg_settle_us = 3;
+/* When set, the per-key logic is skipped inside the discharge window and
+ * every cell is classified after acquisition instead: a crude two-pass
+ * prototype that also lets the sweep probe a discharge SHORTER than the
+ * processing time, which the one-pass loop cannot. Reuses s_cal_samples
+ * as the raw buffer (idle outside calibration), so it costs no RAM. */
+volatile uint8_t g_dbg_defer = 0;
+#endif
+
 static hhkb_scan_cache_t s_scan_cache;
 #if HHKB_RT_KEYMASK
 /* Steady-state gate: when every cache cell is rebuilt, no key is in a mode
@@ -537,6 +552,12 @@ bool hhkb_matrix_scan_raw(matrix_row_t current_matrix[]) {
             uint16_t ph_t0 = (uint16_t)TIM2->CNT;
 #endif
             if (__builtin_expect(feed_travel, 0)) scan_prepare_pending(&pending, &prepared, feed_travel);
+#if HHKB_SCAN_PHASE_DIAG
+            if (g_dbg_defer) {
+                // Two-pass prototype: stash and classify after acquisition.
+                if (pending.valid) s_cal_samples[pending.col][pending.row] = pending.raw;
+            } else
+#endif
 #if HHKB_RT_KEYMASK
             if (__builtin_expect(steady, 1)) {
                 // Steady state (gate above): every cell cached, no transition
@@ -577,7 +598,11 @@ bool hhkb_matrix_scan_raw(matrix_row_t current_matrix[]) {
 #if HHKB_SCAN_PHASE_DIAG
             uint16_t ph_t1 = (uint16_t)TIM2->CNT;
 #endif
+#if HHKB_SCAN_PHASE_DIAG
+            scan_wait_since(settle_start, g_dbg_discharge_us);
+#else
             scan_wait_since(settle_start, 4);
+#endif
 #if HHKB_SCAN_PHASE_DIAG
             uint16_t ph_t2 = (uint16_t)TIM2->CNT;
             s_ph_proc += (uint16_t)(ph_t1 - ph_t0);
@@ -590,7 +615,11 @@ bool hhkb_matrix_scan_raw(matrix_row_t current_matrix[]) {
 
             // Drive row strobe active (LOW)
             GPIOB->BRR = row_pins[row];
+#if HHKB_SCAN_PHASE_DIAG
+            scan_delay_us(adc_autoff ? row_settle_us : g_dbg_settle_us);
+#else
             scan_delay_us(row_settle_us);
+#endif
 
             bool started = adc_start_sample();
             // Preserve the existing analog IRQ policy. Battery AUTOFF already
@@ -626,6 +655,33 @@ bool hhkb_matrix_scan_raw(matrix_row_t current_matrix[]) {
 
 #if HHKB_SCAN_PHASE_DIAG
     s_ph_scans++;
+#endif
+#if HHKB_SCAN_PHASE_DIAG
+    if (g_dbg_defer) {
+        // Pass B: one tight loop over the acquired buffer. Deliberately
+        // reuses the same steady-path arithmetic so the comparison is of
+        // structure, not of classification logic.
+        for (uint8_t c = 0; c < MATRIX_COLS; c++) {
+            for (uint8_t r = 0; r < MATRIX_ROWS; r++) {
+                uint16_t v = s_cal_samples[c][r];
+                if (v == UINT16_MAX) continue;
+                rt_key_t *fk = &s_rt_keys[c][r];
+                rt_raw_cache_t *frc = &s_scan_cache.key[c][r];
+                matrix_row_t fprev = current_matrix[r];
+                bool fpressed = (frc->rt_member ? s_steady_rt_en : s_steady_classic_rt_en)
+                    ? rt_update_scan_cached(fk, frc,
+                          frc->rt_member ? &prepared : &classic_prepared, v, NULL)
+                    : rt_update_raw_cached(fk, frc, v);
+                matrix_row_t fbit = 1U << c;
+                if (rt_lockout(fk, fpressed, (fprev & fbit) != 0, lock_n))
+                    current_matrix[r] |= fbit;
+                else
+                    current_matrix[r] &= ~fbit;
+                changed |= fprev != current_matrix[r];
+            }
+        }
+        pending.valid = false; // nothing left to flush
+    }
 #endif
     // Flush the last key in this pass; no sample is deferred to the next scan.
     scan_prepare_pending(&pending, &prepared, feed_travel);

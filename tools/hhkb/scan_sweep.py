@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""Delay sweep for the EC scan path. Needs a HHKB_SCAN_PHASE_DIAG build.
+
+Why this exists: the one-pass scanner runs the per-key logic inside the
+discharge window, and that logic takes longer than the window, so the
+real discharge is about 7 us rather than the nominal 4 us. Two
+consequences the sweep measures directly:
+
+1. Shortening the nominal window alone cannot speed the scan up, and
+   lowering it below the processing time changes nothing at all.
+2. Restructuring into two passes shortens the REAL discharge, which is
+   an analog change. Whether that is safe depends on where the analog
+   floor is, and nobody has published a waveform for this board.
+
+The dev build exposes three knobs over VIA channel 0:
+
+    68  discharge window, microseconds
+    69  row settle, microseconds
+    70  defer per-key logic out of the window (two-pass prototype)
+
+For each point this reports the scan counters, so the output answers
+both "does two-pass pay" and "where does the analog floor sit". With
+--readings it also samples raw ADC values per cell through the EC
+telemetry stream, which is what detects an analog shift.
+
+Run every HID step in ONE invocation: separate sudo calls re-prompt.
+
+    sudo -A "$PY" tools/hhkb/scan_sweep.py
+    sudo -A "$PY" tools/hhkb/scan_sweep.py --readings
+
+Tests: none. This drives firmware knobs and prints what the firmware
+reports; the logic worth testing lives in the firmware and in
+tests/hhkb_classic/test_scan_pipeline.py.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import hhkb_via
+
+ID_TOPRE, ID_RATE = 19, 24
+ID_DISCHARGE, ID_SETTLE, ID_DEFER = 68, 69, 70
+
+
+def open_retry(fn, tries=12, delay=3.0):
+    """The VIA interface takes 20-40 s to become claimable after a flash."""
+    for attempt in range(tries):
+        try:
+            return fn()
+        except Exception:
+            if attempt == tries - 1:
+                raise
+            time.sleep(delay)
+
+
+def collect(console, assembler, seconds, prefixes):
+    """Drain the console for a window and return matching lines."""
+    end = time.time() + seconds
+    lines = []
+    while time.time() < end:
+        report = bytes(console.read(32, 200))
+        if not report:
+            continue
+        for _, text in assembler.feed(time.time(), report):
+            if any(p in text for p in prefixes):
+                lines.append(text)
+    return lines
+
+
+def point(via, console, assembler, discharge, settle, defer, seconds):
+    via.set(ID_DISCHARGE, discharge)
+    via.set(ID_SETTLE, settle)
+    via.set(ID_DEFER, 1 if defer else 0)
+    time.sleep(1.5)  # let the cache and the rate counter settle
+    scans = collect(console, assembler, seconds, ("[SCAN]",))
+    label = f"discharge={discharge:2d} settle={settle:2d} defer={int(defer)}"
+    print(f"{label}: {scans[-1] if scans else 'no [SCAN] line'}")
+    return scans[-1] if scans else None
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--seconds", type=float, default=6.0,
+                        help="console window per sweep point (default 6)")
+    parser.add_argument("--readings", action="store_true",
+                        help="also stream per-cell raw ADC values at each point")
+    args = parser.parse_args(argv)
+
+    via = hhkb_via.ViaDevice(open_retry(hhkb_via.open_via))
+    saved = {i: via.get(i) for i in (ID_TOPRE, ID_RATE, ID_DISCHARGE,
+                                     ID_SETTLE, ID_DEFER)}
+    print("saved:", saved)
+    if saved[ID_TOPRE]:
+        print("NOTE: EC telemetry (19) was ON. It costs about 55 Hz and adds a "
+              "~700 us outlier every 20 ms; turning it off for the sweep.")
+    console = None
+    try:
+        via.set(ID_TOPRE, 1 if args.readings else 0)
+        via.set(ID_RATE, 1)
+        console = open_retry(hhkb_via.open_console)
+        assembler = hhkb_via.LineAssembler()
+
+        print("\n== one-pass: nominal window below the processing time ==")
+        print("Expect no change: the logic already overruns the window.")
+        for discharge in (2, 4, 6):
+            point(via, console, assembler, discharge, 3, False, args.seconds)
+
+        print("\n== one-pass: window above the processing time ==")
+        print("Expect raw to grow once the window exceeds the logic.")
+        for discharge in (8, 10, 12):
+            point(via, console, assembler, discharge, 3, False, args.seconds)
+
+        print("\n== two-pass prototype: logic moved out of the window ==")
+        print("This is the only way to probe a real discharge under ~7 us.")
+        for discharge in (2, 3, 4, 6, 8):
+            point(via, console, assembler, discharge, 3, True, args.seconds)
+
+        print("\n== two-pass: settle sweep at the chosen discharge ==")
+        for settle in (2, 3, 4):
+            point(via, console, assembler, 4, settle, True, args.seconds)
+
+        if args.readings:
+            print("\n== raw readings, two-pass, short vs long discharge ==")
+            print("A shift here means the analog path noticed: recalibrate "
+                  "before trusting any rate from the short setting.")
+            for discharge in (2, 4, 8):
+                via.set(ID_DISCHARGE, discharge)
+                via.set(ID_DEFER, 1)
+                time.sleep(2.0)
+                ec = collect(console, assembler, args.seconds, ("[EC]",))
+                print(f"discharge={discharge}: " +
+                      ("; ".join(ec[-4:]) if ec else "no [EC] lines"))
+    finally:
+        for value_id, value in saved.items():
+            try:
+                via.set(value_id, value)
+            except Exception:
+                print(f"WARNING: could not restore id {value_id}", file=sys.stderr)
+        if console is not None:
+            console.close()
+        via.close()
+        print("\nrestored:", saved)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

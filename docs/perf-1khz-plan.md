@@ -124,9 +124,36 @@ shortening the analog constants produced exactly zero.
       fidelity check. Pass: rate >= 990 Hz with zero missed generations
       over a 10 minute run, and no chatter or missed taps.
 
+## Phase 3 moved AHEAD of Phase 2: the sweep decides whether 2.1 pays
+
+Discovered while designing the two-pass scan. Today the per-key logic
+runs inside the discharge window and exceeds it, so the REAL discharge
+is about 7 us, not the nominal 4. Two consequences:
+
+- Shortening the nominal window cannot speed up the one-pass scan, and
+  below the processing time it changes nothing. That is the mechanism
+  behind the refuted upstream-timings port.
+- A two-pass scan shortens the REAL discharge, so it is NOT
+  analog-neutral, contrary to what 2.1 assumed. Its entire saving
+  depends on the analog floor being below ~7 us, which nobody has
+  measured on this board.
+
+So 3.1 runs first. Instrumentation is READY (`HHKB_SCAN_PHASE_DIAG`
+build): VIA ids 68 discharge us, 69 settle us, 70 defer the per-key
+logic out of the window, which is a crude two-pass prototype reusing
+`s_cal_samples` as the raw buffer at no RAM cost. One flash, then
+`tools/hhkb/scan_sweep.py` sweeps every point in a single invocation
+and `--readings` adds per-cell raw ADC values to detect an analog shift.
+Image built and gate-checked: `nxmk-sweep-0b031101.hfb`, 160 tests pass.
+
+- [ ] 3.0 Run the sweep. Needs someone at the machine for the sudo
+      prompt. Pass: a measured analog floor, plus a measured raw time
+      for the two-pass prototype at that floor. That number decides
+      whether 2.1 is worth building properly.
+
 ## Phase 3: analog changes, each gated on measurement
 
-Do not start these until Phase 2 is measured. Every item here changes
+Do not start these until the sweep (3.0) is measured. Every item here changes
 what the analog path sees and therefore requires a recalibration check.
 
 - [ ] 3.1 Measure the real analog requirement on OUR unit with a
