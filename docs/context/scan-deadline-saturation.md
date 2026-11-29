@@ -100,6 +100,29 @@ median raw 898 plus about 108 us of publish and peer work is 1006 us, so
 it spills a period about once a second. Closing that is now publish-path
 work, not scan work.
 
+Under typing load, MEASURED over 40 s with the scan counters and
+/dev/input/event2 read simultaneously (28 presses, 41 keys/min, light
+typing):
+
+| metric | idle | typing |
+| --- | ---: | ---: |
+| rate median | 994 Hz | 989 Hz |
+| rate minimum | 849 Hz | 676 Hz |
+| raw median | 898 us | 910 us |
+| worst scan | 964 us | 968 us |
+| miss | 1.2/s | 7.2/s |
+| q_full | 0 | 0 |
+| chatter | 0 | 0 |
+
+The scan still never exceeds the 1 ms frame under load, and correctness
+holds (no queue overflow, no chatter). What grows is the cycle, not the
+scan: publishing real key events costs more than publishing none, so the
+cycle spills a period about seven times a second instead of once, and
+the worst single second fell to 676 Hz. That again points at the publish
+path rather than acquisition. Note the typing was light; a faster typist
+would load it harder, so treat 989 Hz as an upper-ish bound for this
+test rather than a worst case.
+
 Typing fidelity, MEASURED on the same build over 30 s of normal typing
 read from /dev/input/event2: 170 presses, 169 releases, **0 suspected
 chatter** (no same-key re-press under 15 ms), no key stuck repeating.
