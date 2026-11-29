@@ -102,10 +102,22 @@ class PlanTest(unittest.TestCase):
         self.assertIn("arm Bank 1", " ".join(labels))
 
     def test_flasher_invocation_is_the_existing_script(self):
+        # --skip-verify: the flasher's own 15 s post-flash check fails while
+        # the re-enumerated VIA interface is not yet claimable, reporting a
+        # failed flash after a successful transfer. The following step
+        # verifies the version with a longer retry instead.
         _, argv, display = flash_and_verify.plan(self.args(), "/usr/bin/python3")[3]
         self.assertEqual(argv, ["sudo", "-A", "/usr/bin/python3",
-                                "tools/hhkb/hhkb_flasher.py", "build/x.hfb"])
-        self.assertIn("tools/hhkb/hhkb_flasher.py build/x.hfb", display)
+                                "tools/hhkb/hhkb_flasher.py", "build/x.hfb",
+                                "--skip-verify"])
+        self.assertIn("tools/hhkb/hhkb_flasher.py build/x.hfb --skip-verify", display)
+
+    def test_version_step_follows_the_flash_and_can_retry_long(self):
+        steps = flash_and_verify.plan(self.args(timeout=60.0), "/py")
+        label, argv, _ = steps[4]
+        self.assertIn("read version", label)
+        self.assertIn("--read-version", argv)
+        self.assertIn("60.0", argv)
 
     def test_no_sudo_when_requested(self):
         _, argv, display = flash_and_verify.plan(self.args(no_sudo=True), "/py")[0]

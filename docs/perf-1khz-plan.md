@@ -47,11 +47,16 @@ tail of an overrunning scan; do not read it as lost scheduling.
 
 ## Phase 1: cheap, no analog change, unblocks everything
 
-- [ ] 1.1 Fix the flasher's false failure. `flash_and_verify.py` reports
+- [x] 1.1 Fix the flasher's false failure. `flash_and_verify.py` reports
       FLASH ABORTED when the post-flash VIA probe races USB
       re-enumeration; the flash itself succeeded every time. Add a
-      bounded retry around the probe. Pass: three consecutive flashes
-      report success without manual rechecks.
+      bounded retry around the probe. DONE differently, and better: the
+      flasher is "upstream wins" in the keep-out policy, so instead of
+      diverging it, our wrapper now passes its existing `--skip-verify`
+      and relies on our own `read_version_retry`, whose default timeout
+      went 30 s -> 60 s (the interface was observed taking 20-40 s to
+      become claimable). Two tool tests updated, 160 tests pass.
+      Pass still open: confirm on the next three real flashes.
 - [ ] 1.2 Explain the ~1900 us outlier. It is MEASURED, real and
       period-independent (survives 500 Hz with zero misses), so it will
       blow any budget. Instrument per-scan: count row strobes actually

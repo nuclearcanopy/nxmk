@@ -152,8 +152,12 @@ def plan(args, python):
         step("arm Bank 1 (VIA 37=1 then 64=1)", script, ["--arm-only"]),
         step("wait for PFU Bank 1 firmware", script,
              ["--wait-pfu", "--timeout", str(args.timeout)]),
+        # --skip-verify: the flasher's own post-flash check polls for only
+        # 15 s and fails while the re-enumerated VIA interface is not yet
+        # claimable, which reported FLASH ABORTED on transfers that had
+        # actually succeeded. The next step verifies with a longer retry.
         step("flash via the PFU protocol (~165 s)", "tools/hhkb/hhkb_flasher.py",
-             [str(args.image)]),
+             [str(args.image), "--skip-verify"]),
         step("wait for reboot and read version (id 28)", script,
              ["--read-version", "--timeout", str(args.timeout)]),
     ]
@@ -314,8 +318,10 @@ def main():
                         help="also start console_capture afterwards")
     parser.add_argument("--python", default=None,
                         help="python interpreter with hidapi (default: auto)")
-    parser.add_argument("--timeout", type=float, default=30.0,
-                        help="re-enumeration timeout per wait step (default 30)")
+    parser.add_argument("--timeout", type=float, default=60.0,
+                        help="re-enumeration timeout per wait step (default 60). "
+                             "The VIA interface has been observed to take 20-40 s "
+                             "to become claimable after a post-flash reboot.")
     parser.add_argument("--no-sudo", action="store_true",
                         help="run HID steps directly (already root or passwordless)")
     parser.add_argument("--dry-run", action="store_true",
