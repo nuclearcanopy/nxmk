@@ -120,9 +120,9 @@ From `.github/PULL_REQUEST_TEMPLATE.md` and the six prior PRs:
 
 ## Status
 
-- [ ] 1 prefetch
-- [ ] 2 scan tables in SRAM
-- [ ] 3 VIA id 65
+- [x] 1 prefetch -> **PR #29**
+- [x] 2 scan tables in SRAM -> **PR #30**
+- [x] 3 VIA id 65 -> **PR #31** (relates to #11)
 - [ ] 4 consumer keycode table
 - [ ] 5 derived layers
 - [ ] 6 mutex gate
@@ -130,4 +130,17 @@ From `.github/PULL_REQUEST_TEMPLATE.md` and the six prior PRs:
 - [ ] 8 combo fast path
 - [ ] 9 battery wait order
 - [ ] 10 SOF ISR divide
-- [ ] comment on #8 with Hybrid ANSI measurements
+- [x] comment on #8 with Hybrid ANSI measurements -> issuecomment-7262615876
+
+### Workflow notes for the remaining PRs
+
+- Upstream's stm32l072 build needs TinyUSB from the nested
+  `platforms/raspberrypi/pico-sdk/lib/tinyusb` submodule, which our
+  clone does not initialise (our fork vendors TinyUSB instead). Init it
+  once with `git submodule update --init --depth 1` for pico-sdk and
+  then for `lib/tinyusb` inside it. Submodules are per-worktree, so use
+  ONE upstream worktree and switch branches rather than one worktree per
+  PR.
+- Upstream's own host suite is 90 tests; ours is 167. Run upstream's.
+- Upstream Hybrid ANSI baseline at `1376c67d`: text 64,900 of 65,536,
+  so **636 bytes free**. Quote upstream numbers in PR bodies.
