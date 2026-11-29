@@ -145,6 +145,11 @@ void hhkb_get_noise_diag(uint8_t slot, uint8_t *col, uint8_t *row,
 #endif
 // Reused by the single matrix task; no extra stack pressure.
 static uint16_t s_cal_samples[MATRIX_COLS][MATRIX_ROWS];
+#if HHKB_TWO_PASS_SCAN
+/* Acquisition buffer for the two-pass scan, 120 B in SRAM. Separate from
+ * s_cal_samples, which calibration owns for the whole capture window. */
+static uint16_t s_scan_raw[MATRIX_COLS][MATRIX_ROWS];
+#endif
 typedef struct {
     uint16_t raw, travel;
     uint8_t col, row;
@@ -551,13 +556,23 @@ bool hhkb_matrix_scan_raw(matrix_row_t current_matrix[]) {
 #if HHKB_SCAN_PHASE_DIAG
             uint16_t ph_t0 = (uint16_t)TIM2->CNT;
 #endif
+#if HHKB_TWO_PASS_SCAN
+            /* Pass A acquires only. The per-key logic used to run here,
+             * inside the discharge window, and exceeded it, so it paced
+             * the scan: MEASURED flat raw across a 2-8 us nominal window
+             * (docs/context/scan-deadline-saturation.md). Nothing is
+             * overlapped now, so the window is a real analog delay. */
+            (void)feed_travel;
+#else
             if (__builtin_expect(feed_travel, 0)) scan_prepare_pending(&pending, &prepared, feed_travel);
+#endif
 #if HHKB_SCAN_PHASE_DIAG
             if (g_dbg_defer) {
                 // Two-pass prototype: stash and classify after acquisition.
                 if (pending.valid) s_cal_samples[pending.col][pending.row] = pending.raw;
             } else
 #endif
+#if !HHKB_TWO_PASS_SCAN
 #if HHKB_RT_KEYMASK
             if (__builtin_expect(steady, 1)) {
                 // Steady state (gate above): every cell cached, no transition
@@ -595,11 +610,14 @@ bool hhkb_matrix_scan_raw(matrix_row_t current_matrix[]) {
                                             current_matrix, lock_n);
             if (__builtin_expect(feed_travel, 0))
                 scan_report_pending(&pending, false, false, debug_topre, &capture_failed);
+#endif /* !HHKB_TWO_PASS_SCAN */
 #if HHKB_SCAN_PHASE_DIAG
             uint16_t ph_t1 = (uint16_t)TIM2->CNT;
 #endif
 #if HHKB_SCAN_PHASE_DIAG
             scan_wait_since(settle_start, g_dbg_discharge_us);
+#elif HHKB_TWO_PASS_SCAN
+            scan_wait_since(settle_start, HHKB_TWO_PASS_DISCHARGE_US);
 #else
             scan_wait_since(settle_start, 4);
 #endif
@@ -646,10 +664,14 @@ bool hhkb_matrix_scan_raw(matrix_row_t current_matrix[]) {
             if (is_calibrating) s_cal_samples[col][row] = val;
             // travel and pressed are assigned when this sample is processed.
             // Avoid aggregate zeroing here: GCC can emit a memset per key.
+#if HHKB_TWO_PASS_SCAN
+            s_scan_raw[col][row] = val;
+#else
             pending.raw = val;
             pending.col = col;
             pending.row = row;
             pending.valid = true;
+#endif
         }
     }
 
@@ -682,6 +704,56 @@ bool hhkb_matrix_scan_raw(matrix_row_t current_matrix[]) {
         }
         pending.valid = false; // nothing left to flush
     }
+#endif
+#if HHKB_TWO_PASS_SCAN
+    /* Pass B: classify the acquired frame with interrupts enabled. This
+     * deliberately calls the SAME per-key code the one-pass loop calls,
+     * in the same physical order, so the only difference is when it runs.
+     * tests/hhkb_classic/test_scan_pipeline.py builds both variants
+     * against one reference model and requires identical results. */
+    for (uint8_t c = 0; c < MATRIX_COLS; c++) {
+        for (uint8_t r = 0; r < MATRIX_ROWS; r++) {
+            scan_pending_t cell = {
+                .raw = s_scan_raw[c][r], .col = c, .row = r, .valid = true
+            };
+            scan_prepare_pending(&cell, &prepared, feed_travel);
+#if HHKB_RT_KEYMASK
+            if (__builtin_expect(steady, 1)) {
+                if (cell.raw != UINT16_MAX) {
+                    rt_key_t *fk = &s_rt_keys[c][r];
+                    rt_raw_cache_t *frc = &s_scan_cache.key[c][r];
+                    matrix_row_t fprev = current_matrix[r];
+                    bool fpressed = (frc->rt_member ? s_steady_rt_en : s_steady_classic_rt_en)
+                        ? rt_update_scan_cached(fk, frc,
+                              frc->rt_member ? &prepared : &classic_prepared, cell.raw, NULL)
+                        : rt_update_raw_cached(fk, frc, cell.raw);
+                    cell.pressed = fpressed;
+                    matrix_row_t fbit = 1U << c;
+                    if (rt_lockout(fk, fpressed, (fprev & fbit) != 0, lock_n))
+                        current_matrix[r] |= fbit;
+                    else
+                        current_matrix[r] &= ~fbit;
+                    changed |= fprev != current_matrix[r];
+                } else {
+                    // ADC timeout: reported bit and lockout state stand.
+                    cell.pressed = s_rt_keys[c][r].down;
+                }
+            } else
+#endif
+            changed |= scan_process_pending(&cell, &prepared,
+#if HHKB_RT_KEYMASK
+                                            &classic_prepared, &snapshot.mask,
+#endif
+                                            current_matrix, lock_n);
+            /* capture/calibrating stay false here, exactly as the one-pass
+             * in-loop call does: calibration bookkeeping is deferred to
+             * scan_cal_report() after the op-amp is off, and passing the
+             * real flags here would double-count it. */
+            scan_report_pending(&cell, false, false, debug_topre,
+                                &capture_failed);
+        }
+    }
+    pending.valid = false; // nothing is carried across scans any more
 #endif
     // Flush the last key in this pass; no sample is deferred to the next scan.
     scan_prepare_pending(&pending, &prepared, feed_travel);

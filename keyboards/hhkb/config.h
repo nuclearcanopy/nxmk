@@ -182,6 +182,31 @@
  *   - SW6 OFF: Power Saving Enabled (no key wakeup from USB suspend).
  *   - SW6 ON:  Power Saving Disabled (immediate key wakeup).
  */
+/*
+ * Two-pass matrix scan. Pass A acquires all 60 cells at a fixed cadence
+ * into a 120 B SRAM buffer; Pass B classifies the frame afterwards with
+ * the same per-key code, interrupts enabled.
+ *
+ * Why: MEASURED on an AHUX01 ANSI unit, the per-key logic ran inside the
+ * discharge window and exceeded it at about 8 us, so it paced the scan
+ * and raw time was FLAT across a 2-8 us nominal window. Deferring it
+ * makes the window a real analog delay worth about 50 us of raw per
+ * microsecond. Best measured point projects to ~846 us raw, a cycle near
+ * 939 us, i.e. above 1 kHz. See docs/context/scan-deadline-saturation.md.
+ *
+ * Trade-off: the REAL discharge shortens from about 8 us to the nominal
+ * value, so this is not analog-neutral. Checked on the unit: per-cell
+ * median signal over 30 matched cells moved +0.8 counts between a 2 us
+ * and an 8 us discharge, against a press travel near 2400. A production
+ * switch still wants a calibration check.
+ */
+#ifndef HHKB_TWO_PASS_SCAN
+#define HHKB_TWO_PASS_SCAN 0
+#endif
+#ifndef HHKB_TWO_PASS_DISCHARGE_US
+#define HHKB_TWO_PASS_DISCHARGE_US 2
+#endif
+
 /* Per-key scan phase timing probes ([STK] p/q/u/w/m). Five TIM2 reads per
  * key inflate the scan by ~150 us: opt in only for timing investigations. */
 #ifndef HHKB_SCAN_PHASE_DIAG

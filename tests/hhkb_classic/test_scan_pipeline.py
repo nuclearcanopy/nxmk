@@ -49,6 +49,8 @@ static rt_key_t s_rt_keys[MATRIX_COLS][MATRIX_ROWS];
 static rt_key_t reference[MATRIX_COLS][MATRIX_ROWS];
 static hhkb_scan_cache_t s_scan_cache;
 static uint16_t s_cal_samples[MATRIX_COLS][MATRIX_ROWS];
+#define HHKB_TWO_PASS_DISCHARGE_US 2
+static __attribute__((unused)) uint16_t s_scan_raw[MATRIX_COLS][MATRIX_ROWS];
 static uint16_t raw[KEYS];
 static uint8_t columns[KEYS],rows[KEYS];
 static unsigned primask,starts,finishes,reports,captures,peaks,restarts,decrements;
@@ -89,7 +91,14 @@ static bool adc_start_sample(void){
 }
 static uint16_t adc_finish_sample(void){
  assert(converting);assert(primask==!(adc.CFGR1 & ADC_CFGR1_AUTOFF));
+#if !HHKB_TWO_PASS_SCAN
+ /* One-pass only: the previous cell must already be processed while this
+  * one converts, which is exactly the overlap that design relies on. The
+  * two-pass scanner defers all of it, so this says nothing there; the
+  * end-of-scan matrix and lockout equality below is the real check and
+  * runs for both. */
  if(next_index){unsigned col=columns[next_index-1],row=rows[next_index-1];assert(s_rt_keys[col][row].down==reference[col][row].down);}
+#endif
  converting=false;++finishes;return raw[next_index];
 }
 static void hhkb_cal_accumulate_baseline(unsigned col,unsigned row,unsigned val){
@@ -180,9 +189,24 @@ int main(void){
 '''
         with tempfile.TemporaryDirectory() as tmp:
             src=Path(tmp)/'pipeline.c';src.write_text(harness)
-            out=Path(tmp)/'ansi'
-            args=['clang','-std=c11','-Wall','-Wextra','-Werror','-O2',
-                  '-I',str(ROOT/'keyboards/hhkb/modules/ec'),'-I',str(ROOT/'dmk_core/include'),
-                  str(ROOT/'keyboards/hhkb/modules/ec/rapid_trigger.c'),str(src),'-o',str(out)]
-            subprocess.run(args,check=True)
-            subprocess.run([str(out)],check=True)
+            # The same harness and the same reference model must accept both
+            # scanner structures. One-pass processes each cell inside the
+            # next cell's discharge window; two-pass acquires the frame and
+            # classifies it afterwards. Identical results are the whole
+            # claim of the two-pass change, so this is the equivalence test.
+            for variant, extra in (('one-pass', []),
+                                   ('two-pass', ['-DHHKB_TWO_PASS_SCAN=1'])):
+                out=Path(tmp)/f'ansi-{variant}'
+                args=['clang','-std=c11','-Wall','-Wextra','-Werror','-O2',
+                      *extra,
+                      '-I',str(ROOT/'keyboards/hhkb/modules/ec'),'-I',str(ROOT/'dmk_core/include'),
+                      str(ROOT/'keyboards/hhkb/modules/ec/rapid_trigger.c'),str(src),'-o',str(out)]
+                build=subprocess.run(args,capture_output=True,text=True)
+                if build.returncode:
+                    self.fail(f'{variant} scanner did not compile:\n{build.stderr}')
+                result=subprocess.run([str(out)],capture_output=True,text=True)
+                self.assertEqual(result.returncode, 0,
+                    f'{variant} scanner failed the reference model:\n'
+                    f'{result.stdout}{result.stderr}')
+                self.assertIn('pipeline passed', result.stdout,
+                              f'{variant} scanner failed the reference model')
