@@ -34,12 +34,23 @@ static inline void scan_delay_us(uint16_t us) {
 
 static bool s_oversampling_applied = false;
 
-static inline bool adc_start_sample(void) {
+// Split from the start so the ADSTP wait overlaps row settling (dmk
+// 1afeba47). The stale-completion discard stays immediately before
+// ADSTART at the call site, so the guarded invariant is unchanged.
+static inline bool adc_prepare_sample(void) {
     uint32_t timeout = 5000;
     while ((ADC1->CR & ADC_CR_ADSTP) && --timeout);
-    if (!timeout) return false;
+    return timeout != 0;
+}
+
+static inline void adc_trigger_sample(void) {
     ADC1->ISR = ADC_ISR_EOC; // Discard completion left by a previously timed-out sample.
     ADC1->CR |= ADC_CR_ADSTART;
+}
+
+static inline bool adc_start_sample(void) {
+    if (!adc_prepare_sample()) return false;
+    adc_trigger_sample();
     return true;
 }
 
@@ -420,7 +431,7 @@ bool hhkb_matrix_scan_raw(matrix_row_t current_matrix[]) {
 
     bool changed = false;
     bool adc_autoff = (ADC1->CFGR1 & ADC_CFGR1_AUTOFF) != 0;
-    uint16_t row_settle_us = adc_autoff ? 25 : 3;
+    uint16_t row_settle_us = adc_autoff ? 25 : 2;
     static const uint16_t row_pins[MATRIX_ROWS] = HHKB_ROW_BITS;
     static const uint32_t col_mux_bsrr[MATRIX_COLS] = {
         0x70000000, 0x60001000, 0x50002000, 0x40003000,
@@ -525,9 +536,12 @@ bool hhkb_matrix_scan_raw(matrix_row_t current_matrix[]) {
 
         for (uint8_t row = 0; row < MATRIX_ROWS; row++) {
             // Overlap all previous-key work with C57 discharge, not the row strobe.
-            // settle_start is captured right after row release / mux selection,
-            // so waiting 4 us since settle_start guarantees >=2 us of discharge.
+            // The wired window is timed from the PC8 assertion itself so the
+            // 2 us is real discharge rather than 4 us measured from row
+            // release or mux selection, which only guaranteed >=2 us (dmk
+            // 86fba293). AUTOFF keeps the old origin and width.
             GPIOC->BSRR = (1U << 8);
+            uint16_t discharge_start = adc_autoff ? settle_start : (uint16_t)TIM2->CNT;
 #if HHKB_SCAN_PHASE_DIAG
             uint16_t ph_t0 = (uint16_t)TIM2->CNT;
 #endif
@@ -572,7 +586,7 @@ bool hhkb_matrix_scan_raw(matrix_row_t current_matrix[]) {
 #if HHKB_SCAN_PHASE_DIAG
             uint16_t ph_t1 = (uint16_t)TIM2->CNT;
 #endif
-            scan_wait_since(settle_start, 4);
+            scan_wait_since(discharge_start, adc_autoff ? 4 : 2);
 #if HHKB_SCAN_PHASE_DIAG
             uint16_t ph_t2 = (uint16_t)TIM2->CNT;
             s_ph_proc += (uint16_t)(ph_t1 - ph_t0);
@@ -585,9 +599,11 @@ bool hhkb_matrix_scan_raw(matrix_row_t current_matrix[]) {
 
             // Drive row strobe active (LOW)
             GPIOB->BRR = row_pins[row];
-            scan_delay_us(row_settle_us);
-
-            bool started = adc_start_sample();
+            uint16_t row_start = (uint16_t)TIM2->CNT;
+            // Clear any stopped conversion while the analog signal settles.
+            bool started = adc_prepare_sample();
+            scan_wait_since(row_start, row_settle_us);
+            if (started) adc_trigger_sample();
             // Preserve the existing analog IRQ policy. Battery AUTOFF already
             // allows Nordic SPI after triggering; USB stays masked until EOC.
             if (adc_autoff) __set_PRIMASK(saved_primask);
