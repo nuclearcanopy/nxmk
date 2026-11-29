@@ -77,12 +77,14 @@ static bool fresh(uint16_t now) {
     return s_enabled && s_sof_good >= 8 && (uint16_t)(now - s_sof_cnt) < 12000;
 }
 
-uint16_t sof_lock_step(uint16_t fired, uint16_t nominal) {
+// nominal_ms is precomputed in update_scan_period(): M0+ has no divider and
+// this runs in the TIM2 ISR every scan tick.
+uint16_t sof_lock_step(uint16_t fired, uint16_t nominal, uint16_t nominal_ms) {
     s_last_compare = fired;
     if (!s_enabled || !fresh(fired)) return nominal;
     uint32_t pq = s_sof_p_q4;
     uint16_t p = (uint16_t)((pq + 8) >> 4);
-    uint16_t ms = (uint16_t)((nominal + 2000U) / 4000U);
+    uint16_t ms = nominal_ms;
     if (!ms) ms = 1;
     uint16_t base = (uint16_t)(((uint32_t)ms * pq + 8U) >> 4);
     int16_t corr = sof_lock_correction(fired, s_sof_cnt, p, sof_lock_target(p, s_in_off, s_lead), 100);

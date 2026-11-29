@@ -64,13 +64,13 @@ static void debug_console_printf(const char *fmt,...){
             code+=function(source,sig)+'\n'
         code+=r'''
 static uint8_t rate,s_scan_rate_applied,s_scan_phase,s_scan_divider;
-static uint16_t s_scan_period_ticks;
+static uint16_t s_scan_period_ticks,s_scan_period_ms;
 static bool s_scan_calibrating,s_scan_capturing;
 static uint8_t hhkb_get_effective_scan_rate(void){return rate;}
 static bool hhkb_is_calibrating(void){return s_calibration_mode;}
 '''+function(matrix,'static void update_scan_period(')+r'''
 int main(void){
- rate=4;update_scan_period();assert(s_scan_period_ticks==4000 && s_scan_divider==1);
+ rate=4;update_scan_period();assert(s_scan_period_ticks==4000 && s_scan_divider==1 && s_scan_period_ms==1);
  in_matrix=true;hhkb_calibration_start();assert(!formatted && !depth);
  in_matrix=false;hhkb_cal_log_flush();assert(formatted==1 && strstr(output,"baseline..."));
  // Capture runs in the normal 1 ms regime even at rate 4 (aroum/dmk#18).
@@ -98,8 +98,8 @@ int main(void){
  assert(calibrated_key_count()==NUM_KEYS);
  unsigned before=formatted;hhkb_cal_log_flush();assert(formatted==before);
  enabled=false;in_matrix=true;hhkb_cal_record_peak(0,0,2000);in_matrix=false;hhkb_cal_log_flush();assert(formatted==before);
- rate=3;update_scan_period();assert(s_scan_period_ticks==8000 && s_scan_divider==1);
- rate=0;update_scan_period();assert(s_scan_period_ticks==40000 && s_scan_divider==2);
+ rate=3;update_scan_period();assert(s_scan_period_ticks==8000 && s_scan_divider==1 && s_scan_period_ms==2);
+ rate=0;update_scan_period();assert(s_scan_period_ticks==40000 && s_scan_divider==2 && s_scan_period_ms==10);
  rate=4;s_calibration_mode=false;update_scan_period();assert(s_scan_period_ticks==4000 && s_scan_divider==1);
 }
 '''

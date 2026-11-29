@@ -45,6 +45,7 @@ static void matrix_usb_resume_cb(void) {
     if (s_matrix_task != NULL) xTaskNotifyGive(s_matrix_task);
 }
 static volatile uint16_t s_scan_period_ticks;
+static volatile uint16_t s_scan_period_ms;
 static volatile uint8_t s_scan_divider;
 static uint8_t s_scan_phase;
 static uint8_t s_scan_rate_applied;
@@ -56,10 +57,12 @@ static idle_scan_t s_idle;
 
 static void update_scan_period(void) {
     static const uint16_t period_us[] = {10000, 8000, 4000, 2000, 1000, 5000, 11000};
+    static const uint8_t period_ms[] = {10, 8, 4, 2, 1, 5, 11};
     uint8_t rate = hhkb_get_effective_scan_rate();
     if (rate >= sizeof(period_us) / sizeof(period_us[0])) rate = 4;
     s_scan_rate_applied = rate;
     s_scan_period_ticks = period_us[rate] * HHKB_SCAN_TIMER_TICKS_PER_US;
+    s_scan_period_ms = period_ms[rate];
     s_scan_calibrating = hhkb_is_calibrating();
     // Baseline capture runs at the full 1 ms regime so the settle and capture
     // windows sample the same rate the key press sees (fix/calibration-sag).
@@ -74,6 +77,7 @@ static void update_scan_period(void) {
     if (s_idle.slow && !s_scan_calibrating) {
         // Fixed 10 ms timer step (SOF lock keeps working); divider sets period.
         s_scan_period_ticks = IDLE_SCAN_STEP_MS * 1000U * HHKB_SCAN_TIMER_TICKS_PER_US;
+        s_scan_period_ms = IDLE_SCAN_STEP_MS;
         s_scan_divider = IDLE_SCAN_DIVIDER(HHKB_IDLE_SLOW_SCAN_PERIOD_MS);
     }
 #endif
@@ -86,7 +90,7 @@ void TIM2_IRQHandler(void) {
     uint16_t fired = (uint16_t)TIM2->CCR1;
     uint16_t step = s_scan_period_ticks;
 #if HHKB_SOF_LOCK
-    step = sof_lock_step(fired, step);
+    step = sof_lock_step(fired, step, s_scan_period_ms);
 #elif defined(HHKB_SCAN_DIAGNOSTICS)
     sof_lock_note_fire(fired);
 #endif
