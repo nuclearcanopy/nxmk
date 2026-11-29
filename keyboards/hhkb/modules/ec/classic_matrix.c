@@ -421,8 +421,13 @@ bool hhkb_matrix_scan_raw(matrix_row_t current_matrix[]) {
     bool changed = false;
     bool adc_autoff = (ADC1->CFGR1 & ADC_CFGR1_AUTOFF) != 0;
     uint16_t row_settle_us = adc_autoff ? 25 : 3;
-    static const uint16_t row_pins[MATRIX_ROWS] = HHKB_ROW_BITS;
-    static const uint32_t col_mux_bsrr[MATRIX_COLS] = {
+    // These two tables are read on every cell by a .RamFunc scanner, so they
+    // must live in SRAM too: a section attribute covers code only, and
+    // `static const` otherwise lands in flash .rodata, which stalls exactly
+    // like flash code does while the data EEPROM is being programmed. The
+    // linker's .data output collects .RamFunc* and copies it at startup.
+    static const uint16_t row_pins[MATRIX_ROWS] __attribute__((section(".RamFunc.scan_tables"))) = HHKB_ROW_BITS;
+    static const uint32_t col_mux_bsrr[MATRIX_COLS] __attribute__((section(".RamFunc.scan_tables"))) = {
         0x70000000, 0x60001000, 0x50002000, 0x40003000,
         0x30004000, 0x20005000, 0x10006000, 0x7000,
         0x70000000, 0x60001000, 0x50002000, 0x40003000,
