@@ -122,7 +122,8 @@ artefact in how raw time is measured.
 ====================================================================
 
 Keyboard: HHKB Professional HYBRID Type-S, ANSI (US) layout,
-model PD-KB401W, internal model marker AHUX01. Topre
+container model AHUX01 (HYBRID family); the exact PD-KB part
+number was not read from the physical label. Topre
 electrostatic-capacitive switches, 60 keys in a 4-row by 15-column
 sense matrix. The stock controller is replaced in firmware only: the
 sense board, analog front end and MCU are stock.
