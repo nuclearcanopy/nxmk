@@ -1,0 +1,491 @@
+DEEP RESEARCH BRIEF
+Reaching a true 1 kHz (ideally higher) effective matrix scan on an
+HHKB Hybrid Type-S running custom STM32L072 firmware
+
+====================================================================
+0. HOW TO USE THIS BRIEF
+====================================================================
+
+You are being asked to do long-horizon research and design work, with
+web access, on a concrete embedded firmware problem that local
+inference has already characterised but not solved. Hours of work are
+expected and welcome. Depth, citations and falsifiable predictions
+matter more than speed.
+
+This brief is self-contained: assume you cannot read the repository.
+Every number below is either labelled MEASURED (with method) or
+DERIVED/ESTIMATED. Do not treat estimates as measurements, and please
+hold yourself to the same standard in your answer.
+
+The single question to answer:
+
+  What is the best achievable design that makes this keyboard
+  complete a full 60-key electrostatic-capacitive matrix scan,
+  including key processing and USB report publication, reliably
+  inside every 1 ms USB frame on this exact hardware, with margin,
+  without degrading analog signal integrity or key-press fidelity?
+
+A GREAT answer does not stop at "use DMA". It picks a specific
+architecture, justifies it against the silicon's documented
+capabilities and errata, predicts the resulting timing budget
+quantitatively, names the failure modes, and gives a staged
+validation plan with measurements that would falsify it.
+
+====================================================================
+1. THE PROBLEM, IN MEASURED NUMBERS
+====================================================================
+
+Target: 1000 scans per second (1 kHz), because USB Full Speed HID
+polls at a 1 ms minimum interval and the firmware phase-locks its
+scan to the USB Start-of-Frame so a fresh report is armed just before
+the host's IN token.
+
+Measured reality (method: the firmware's own TIM2-based counters,
+read once per second over a USB HID debug console; 30 to 45 second
+windows; keyboard idle, no keys held; all other diagnostics off):
+
+  raw scan time        1026 to 1035 us   (per full 60-key pass)
+  effective scan rate  809 to 811 Hz
+  missed deadlines     about 185 to 190 per second, growing linearly
+  queue overflows      0
+  periodic outlier     work_max 1926 to 1948 us, i.e. almost exactly
+                       2x the raw time, recurring
+
+So the scan overruns its 1 ms period by roughly 30 us plus whatever
+margin is wanted, the timer therefore misses a compare every few
+scans, and the achieved rate settles near 810 Hz. Typing works; the
+report rate is simply below the design intent.
+
+This is NOT a regression introduced by recent work. Three images were
+built and flashed to the same unit on the same host, and measured the
+same way:
+
+  pre-upstream-merge build        1084 to 1100 us   786 Hz
+  pre-optimisation baseline      1102 to 1133 us   774 Hz
+  current optimised build        1026 to 1035 us   810 Hz
+
+Settings were identical across runs and were verified over the
+configuration protocol: ADC hardware oversampling OFF, SOF lock ON,
+rapid trigger mode 1, scan rate index 4 (1 kHz), actuation 1.4 mm.
+Turning the SOF lock off, turning rapid trigger off, and turning the
+per-key telemetry stream off each changed nothing beyond noise.
+
+One historical reference point from an earlier session on the same
+unit, recorded in project notes: a best observed worst-case
+scan-and-publish time of 968 us, with 25 to 50 idle deadline misses
+per second already present, and an unexplained roughly 21 ms periodic
+stall. That build used a pinned arm-gcc 15.3.1; current builds use
+nixpkgs gcc-arm 15.2.rel1. Whether the toolchain accounts for part of
+the difference has not been tested and is one of the open questions.
+
+====================================================================
+2. WHERE THE TIME GOES (MEASURED PHASE BREAKDOWN)
+====================================================================
+
+The scan loop was instrumented with five TIM2 counter reads per key,
+accumulated across scans and reported per scan. Important caveat
+discovered while doing this: the probes themselves cost about 150 us
+per scan, so any absolute number taken with probes enabled is
+inflated. The probes are now behind a compile-time switch, default
+off. The breakdown below is with probes ON and is useful for
+proportions, not absolutes:
+
+  per-key processing (overlapped with capacitor discharge)   472 us
+    of which: mode/mask/transition preamble                   26 us
+    of which: threshold update and matrix bit write           21 us
+    remainder is loop and call overhead inside that window
+  residual discharge wait (spin)                              33 us
+  IRQ-masked acquisition window (strobe, settle, ADC)    450 to 457 us
+  --------------------------------------------------------------------
+  sum of instrumented phases                                 955 us
+  measured raw scan time with probes on              1101 to 1162 us
+
+Before a recent optimisation, the per-key processing figure was
+648 us; reducing it to 472 us moved the raw time from 1101 to 1032 us
+and the rate from 781 to 810 Hz. That optimisation collapsed the
+steady-state per-key work to a cached threshold comparison plus a
+chatter-lockout counter, and is proven bit-for-bit equivalent to the
+general path by a host test over 4320 randomised samples.
+
+Per-key arithmetic, MEASURED: 1031 us / 60 keys = about 17.2 us/key.
+Per-key arithmetic, DERIVED from the code and clock constants: about
+9 us/key. The roughly 8 us/key gap is unexplained and is a key
+research target. Candidate explanations not yet distinguished:
+peripheral bus wait states on GPIO and ADC register access, the
+polling loops' read-modify-write patterns, flash wait states on the
+non-RAM-resident parts of the path, interrupt entry/exit overhead
+from USB and SOF interrupts landing mid-scan, or an instrumentation
+artefact in how raw time is measured.
+
+====================================================================
+3. HARDWARE, EXACTLY
+====================================================================
+
+Keyboard: HHKB Professional HYBRID Type-S, ANSI (US) layout,
+model PD-KB401W, internal model marker AHUX01. Topre
+electrostatic-capacitive switches, 60 keys in a 4-row by 15-column
+sense matrix. The stock controller is replaced in firmware only: the
+sense board, analog front end and MCU are stock.
+
+MCU: STM32L072 (Cortex-M0+, no hardware divide, no FPU, no cache),
+running at 32 MHz from HSI16 with PLL multiply 4 divide 2, Voltage
+Scaling Range 1, one flash wait state, AHB and APB prescalers at 1.
+32 MHz is the documented maximum for this part, and Range 1 is
+mandatory above 16 MHz. 20 KB SRAM total, of which the firmware
+currently uses 16128 bytes of .bss leaving 448 bytes unallocated with
+a 0x600 main-stack reservation. The firmware image lives in Bank 2
+starting at 0x08010000 and must stay under 65536 bytes; it is
+currently 56728 bytes. There is a separate 6 KB data EEPROM at
+0x08080000 used for settings and the Vial keymap.
+
+USB: Full Speed device, crystal-less, HSI48 disciplined by the Clock
+Recovery System against USB SOF. TinyUSB with the stm32_fsdev device
+controller. Four HID interfaces: keyboard, Vial raw HID, debug
+console, and the stock vendor "PFU" channel used for firmware
+recovery. All HID endpoints use a 1 ms interval.
+
+RTOS: FreeRTOS, static allocation only, 1000 Hz tick, tickless idle
+compiled in, time slicing deliberately disabled on this MCU. Three
+tasks plus idle: matrix scan, keyboard/key processing, USB. The
+matrix task blocks on a task notification from the TIM2 interrupt and
+raises its own priority one level for the duration of acquisition.
+
+Analog front end and pin map (all stock wiring):
+
+  Rows driven low to strobe:        PB0, PB1, PB2, PB10
+  Column mux address lines:         PB12, PB13, PB14
+  Mux bank enables (two 4051s):     PC6 for columns 0 to 7,
+                                    PB15 for columns 8 to 14
+  Operational amplifier enable:     PC7
+  Sense capacitor discharge switch: PC8
+  Sensor board power switch:        PC14
+  Analog sense input:               PA1, ADC1_IN1
+
+ADC configuration in the current firmware: clock PCLK divided by 2,
+so 16 MHz, which is the documented maximum for this ADC; sampling
+time register set to the minimum 1.5 cycles; 12-bit resolution;
+single channel, software triggered, polled to completion. One
+conversion is therefore about 0.875 us. Hardware oversampling exists
+and is wired to a user setting but is off by default at 1 kHz.
+
+====================================================================
+4. THE CURRENT SCAN ALGORITHM, PRECISELY
+====================================================================
+
+The whole scan function is resident in SRAM (a .RamFunc section) for
+two reasons that matter to any redesign: flash has one wait state at
+32 MHz, and far more importantly, programming the data EEPROM stalls
+instruction fetches from NVM for milliseconds, so a flash-resident
+scanner would hitch whenever settings are saved. Settings writes are
+already spread to one word per 20 ms for the same reason.
+
+Per scan:
+
+  Deselect all rows (drive them high), enable the op-amp.
+  For each of 15 columns:
+    Switch the mux bank at the column 8 boundary.
+    Write the three mux address lines in one GPIO BSRR write, using
+    a precomputed set/reset pattern per column.
+    Record a timestamp as the discharge window start.
+    For each of 4 rows:
+      Assert the discharge switch (PC8 high).
+      Process the PREVIOUS key's sample here, with interrupts
+      enabled, so that work overlaps the capacitor discharge.
+      Spin until 4 us have elapsed since the discharge window start.
+      This 4 us guarantees at least 2 us of actual discharge.
+      Mask interrupts (PRIMASK).
+      Release the discharge switch (PC8 low).
+      Drive the selected row low to strobe.
+      Spin 3 us for the row to settle.
+      Start the ADC, poll the end-of-conversion flag, read the result.
+      Release the row strobe.
+      Unmask interrupts, record the next discharge window start.
+      Stash the raw sample for processing during the next key's
+      discharge window.
+  Flush the final key's sample.
+  Disable the op-amp, idle the ADC.
+  Publish changed rows as events to the keyboard task.
+
+Scheduling: TIM2 runs at 4 ticks per microsecond with a 16-bit
+free-running count. A capture-compare channel schedules the next
+scan; its interrupt notifies the matrix task. When the SOF lock is
+enabled, the Clock Recovery System SYNC interrupt timestamps each USB
+frame and the compare value is steered so that the scan finishes and
+arms its report shortly before the host's IN token. The lock is
+currently acquired and stable: reported phase error within plus or
+minus 2 timer ticks, with a lead of about 487 us.
+
+Key processing in steady state, per key: compare the raw ADC value
+against a cached per-key threshold (press and release thresholds are
+precomputed and inverted into raw ADC units when calibration or
+settings change, not per scan), update a chatter-lockout counter, set
+or clear the matrix bit. Rapid trigger keys additionally normalise
+travel, but only 7 keys are in the rapid-trigger set by default and
+they early-out below a release threshold. There is no floating point
+anywhere in the path and no division in the hot path.
+
+====================================================================
+5. WHAT HAS ALREADY BEEN TRIED AND MEASURED
+====================================================================
+
+Landed and measured as effective:
+
+  Phase-locking the scan to USB SOF so the report lands just before
+  the IN token. Reduced report age substantially in earlier work.
+  Disabling FreeRTOS time slicing on this MCU, because the 1 ms tick
+  was round-robining the matrix task out mid-acquisition.
+  Running acquisition one priority level above its peers.
+  Spreading the per-key threshold cache rebuild across scans instead
+  of doing all 60 cells in one scan.
+  Making the scanner SRAM-resident.
+  Overlapping previous-key processing into the discharge window.
+  Collapsing steady-state per-key work to a cached compare plus
+  lockout. This is the most recent change: 648 to 472 us of
+  per-scan processing, 781 to 810 Hz.
+  Removing a software division from the timer interrupt (the part has
+  no divide instruction; verified by disassembly that the call to the
+  division helper is gone).
+
+Considered and rejected:
+
+  Skipping a defensive ADC stop-and-clear guard before each
+  conversion. Saves an estimated 12 to 30 us per scan but breaks a
+  reviewed invariant that a stale completion must always be
+  discarded, and the invariant has a regression test.
+
+Known to exist but not adopted, with the reasons:
+
+  Hardware oversampling: off at 1 kHz because it multiplies
+  conversion time.
+  Reducing the 3 us row settle, or folding it into a longer ADC
+  sampling window: the single biggest remaining software lever at
+  180 us per scan, but it changes the instant at which the decaying
+  sense waveform is sampled, which would shift every calibrated
+  amplitude. Judged high risk without an oscilloscope A/B.
+  Idle slow scan: drops to 20 Hz after 180 seconds idle. Shipped but
+  disabled; irrelevant to the active-typing target.
+
+====================================================================
+6. THE LEADING HYPOTHESIS TO EVALUATE (AND TRY TO BEAT)
+====================================================================
+
+Local analysis concluded that the structural fix is to stop having
+the CPU sequence the acquisition at all, and instead let timers and
+DMA drive it:
+
+  A timer channel generates the edge schedule for discharge, row
+  strobe and mux address changes.
+  A DMA channel writes precomputed GPIO BSRR patterns on those timer
+  events, reproducing today's 4 us and 3 us spacing exactly.
+  The ADC is triggered in hardware by a timer event rather than by
+  software, and a second DMA channel moves each result into a
+  60-entry buffer.
+  The CPU wakes once per scan to run the already-cheap processing
+  pipeline over the completed buffer and publish events.
+
+Estimated effect, NOT measured: the roughly 450 us IRQ-masked window
+and most of the per-key loop overhead disappear from CPU time, which
+should take scan CPU from about 55 percent to roughly 10 to 15
+percent and bring the wall-clock scan comfortably inside 1 ms.
+
+YOUR JOB IS TO VALIDATE OR DEMOLISH THIS, AT REGISTER LEVEL, AND TO
+PROPOSE SOMETHING BETTER IF IT EXISTS. Specific things that must be
+resolved with citations to ST documentation:
+
+  a) On STM32L072 specifically, which DMA requests are actually
+     available, and on which channels, for TIM2 update and
+     capture-compare events and for ADC1? This part predates DMAMUX
+     and uses a channel-selection register for request remapping.
+     Enumerate the viable channel assignments, and say explicitly
+     whether a GPIO-write-on-timer-event DMA is possible at all, or
+     whether only certain timers can source a memory-to-peripheral
+     transfer to GPIO BSRR.
+  b) Can the ADC be hardware-triggered from the same timer that is
+     driving the GPIO pattern, with the required phase relationship,
+     or does that need a second timer in master/slave configuration?
+     Name the trigger source numbers and the master/slave wiring.
+  c) What is the maximum sustainable ADC throughput with DMA on this
+     part at 16 MHz ADC clock and minimum sampling time, and what
+     does the reference manual say about overrun handling?
+  d) Are there errata on this family affecting ADC plus DMA,
+     continuous conversion, or DMA requests from timers, that would
+     bite this design? Cite the errata sheet revision.
+  e) Does the single analog path through two 4051 multiplexers make
+     serialisation unavoidable, or is there any way to overlap the
+     settle of the next cell with the conversion of the current one
+     given that the mux output feeds one op-amp and one ADC input?
+     Consider whether the discharge of cell N+1 can legitimately
+     overlap the conversion of cell N, and what that does to
+     crosstalk.
+  f) What is the real cost of a DMA transfer-complete interrupt and
+     task wake per scan versus the current per-key polling, in
+     cycles, on Cortex-M0+ at 32 MHz with this bus matrix?
+
+Alternative or complementary directions that must each be assessed,
+not just listed:
+
+  Reduce the number of ADC conversions. Is there a legitimate way to
+  sample fewer than 60 cells per frame while preserving worst-case
+  key latency, for example interleaving halves of the matrix at 2 kHz
+  so each cell is still visited every 1 ms, or prioritising cells
+  that are near their threshold? Analyse the latency and missed-tap
+  consequences honestly.
+  Shorten the analog timing safely. What does the Topre
+  electrostatic-capacitive sense actually require: how long must the
+  sense capacitor discharge, how long must the row strobe settle
+  before the peak is valid, and what is the shape of the decay? Find
+  primary or well-evidenced secondary sources, including other
+  firmware projects' measurements and any scope captures published
+  online. If the 4 us and 3 us constants are conservative, say by how
+  much and on what evidence.
+  Use the ADC sampling window as the settle time by lengthening the
+  sampling register and triggering earlier. Quantify how the
+  sample-and-hold tracking a decaying waveform changes the effective
+  sampling instant, and whether calibration can absorb it.
+  Clock and power tradeoffs. 32 MHz is the part's maximum, so there
+  is no headroom there. Is there anything in the bus or peripheral
+  clocking (APB prescalers, GPIO speed settings, flash prefetch or
+  buffer settings, SRAM access) that is leaving performance on the
+  table at this clock?
+  Toolchain and codegen. Quantify what a different compiler version
+  or flag set plausibly buys on this loop, given the earlier 968 us
+  figure from a different compiler, and whether that is worth
+  pursuing before architectural change.
+
+====================================================================
+7. OPEN MYSTERIES THAT MAY MATTER MORE THAN THE MAIN QUESTION
+====================================================================
+
+  1) The 8 us per key gap between the derived budget (9 us) and the
+     measured time (17.2 us). Find it. A design that assumes the
+     derived budget and is wrong about this will not reach 1 kHz
+     either. Consider bus wait states, peripheral register access
+     cost on this part, interrupt interference, and measurement
+     method error.
+  2) The recurring outlier at almost exactly twice the raw scan time
+     (about 1930 us against 1031 us). What doubles a scan
+     periodically? Candidates: a missed timer compare causing a
+     coalesced double pass, an interrupt storm, the once-per-second
+     diagnostic path, EEPROM or NVM activity, USB control transfers.
+     Propose a discriminating experiment for each.
+  3) An unexplained roughly 21 ms periodic stall recorded in earlier
+     sessions on this unit, never root-caused, which also saturated
+     the SOF lock's lead at its two-frame cap.
+  4) Whether a 1 kHz scan is even the right target. USB Full Speed
+     HID cannot report faster than 1 kHz, so is there any value in
+     scanning faster than the report rate for this switch technology,
+     for example to reduce chatter through oversampling in time or to
+     improve rapid-trigger responsiveness? Argue it either way with
+     evidence.
+
+====================================================================
+8. CONSTRAINTS THAT ANY PROPOSAL MUST RESPECT
+====================================================================
+
+  Flash: the firmware image must stay under 65536 bytes. About 8800
+  bytes are currently free.
+  RAM: 20 KB total, currently 448 bytes unallocated. A 60-entry
+  16-bit sample buffer is 120 bytes and affordable; large double
+  buffers may not be. Task stacks are already tight and are sized
+  from measured high-water marks.
+  The scan code must tolerate data-EEPROM programming stalling NVM
+  reads, which is why it is SRAM-resident today. Any DMA design must
+  keep the same property or prove it does not need it.
+  Vial and VIA protocol compatibility must not break, including the
+  per-key rapid-trigger set, calibration, and the dynamic keymap in
+  EEPROM.
+  The stock vendor recovery channel and the DIP-switch
+  bank-1 recovery path must keep working. Bricking is recoverable
+  only through those.
+  Analog integrity and calibration: thresholds are calibrated per key
+  from measured baseline and peak values. A change that shifts
+  measured amplitudes requires recalibration and must say so.
+  There is a known upstream issue where calibration baselines can sag
+  during capture, so any change near calibration timing must be
+  careful.
+  This firmware is a fork. The scan path file is deliberately kept
+  divergent from upstream, and a rewrite increases future merge cost.
+  That is a real cost to weigh, not a blocker.
+  Licensing: the fork is AGPL-3.0-or-later; upstream is MIT. Do not
+  propose copying code from incompatible sources. Describing
+  techniques from other projects is fine; name the licence of any
+  source you suggest borrowing from.
+
+====================================================================
+9. WHAT TO RESEARCH EXTERNALLY
+====================================================================
+
+Please go and read, and cite precisely:
+
+  ST RM0376 (STM32L0x2 reference manual): ADC, DMA, TIM2, GPIO, and
+  the DMA request mapping and remap registers. Give section and table
+  numbers.
+  The STM32L072 datasheet for ADC timing characteristics and GPIO
+  switching characteristics.
+  The STM32L071/L072/L073 errata sheet, current revision.
+  ST application notes on ADC with DMA on STM32L0, and on using
+  timers to drive GPIO through DMA (the technique is sometimes
+  documented for LED or parallel-bus bit-banging; find whether it is
+  supported on L0 specifically).
+  Other keyboard firmware that scans analog or capacitive matrices at
+  or above 1 kHz, and what techniques they use: QMK's Topre
+  electrostatic-capacitive matrix implementations, Hall-effect and
+  analog boards that use ADC plus DMA, and any projects that
+  publish measured scan rates and scope captures. Note their MCU, how
+  many cells, their per-cell timing, and their licence.
+  Any published measurements of Topre capacitive sense timing:
+  discharge requirements, settle time, decay constants, typical ADC
+  deltas between rest and bottom-out.
+  Prior art on interleaved or priority-ordered matrix scanning in
+  keyboards, and what it costs in worst-case latency and missed taps.
+  Anything written about this specific fork's lineage or the stock
+  HHKB Hybrid controller's own scan behaviour, including what rate
+  the stock firmware achieves, which is a useful sanity reference.
+
+====================================================================
+10. DELIVERABLES
+====================================================================
+
+Produce a single document with these parts:
+
+  1. Verdict on the DMA hypothesis: viable as described, viable only
+     in a modified form, or not viable on this silicon. Cite the
+     manual sections that decide it. If it needs modification, give
+     the modified architecture.
+  2. The recommended architecture, in enough detail to implement:
+     which timer, which channels, which DMA channels and request
+     mappings, the exact edge schedule with timings, how the ADC is
+     triggered, how results are collected, how the CPU is woken, and
+     how calibration and rapid trigger fit in.
+  3. A quantitative timing budget for the recommended design, per
+     cell and per scan, with the arithmetic shown and each figure
+     labelled as derived from a documented characteristic or as an
+     assumption. State the predicted raw scan time and the predicted
+     CPU occupancy, and state what measured result would prove the
+     prediction wrong.
+  4. An explanation, or at minimum a ranked set of testable
+     hypotheses, for the 8 us per key gap and for the 2x periodic
+     outlier, each with the experiment that would confirm it.
+  5. A staged implementation and validation plan. Stage 1 should be
+     something small that produces a decisive measurement without
+     committing to the rewrite. Each stage must name the instrument
+     needed (firmware counters, logic analyser, oscilloscope with
+     bandwidth and probe requirements) and the pass/fail criterion.
+     Assume an oscilloscope can be acquired if justified; say what
+     minimum specification is actually required and why.
+  6. Risk register: analog integrity, calibration shift, chatter,
+     missed keypresses, USB enumeration, EEPROM interaction, recovery
+     path, merge cost. For each, the mitigation and the test that
+     would catch it.
+  7. A fallback plan if the recommended design cannot reach 1 kHz:
+     what is the best achievable rate, what should be traded, and is
+     there a defensible argument that 810 Hz with correct key
+     detection is acceptable.
+  8. A short list of what you could not determine and what evidence
+     would settle it.
+
+Style requirements: state the measurement method before any number;
+label every figure as measured, derived, or assumed; no em dashes; be
+explicit when you are speculating. If you find that a premise in this
+brief is wrong, say so plainly and show the evidence, because that is
+more valuable than a design built on a wrong premise.
