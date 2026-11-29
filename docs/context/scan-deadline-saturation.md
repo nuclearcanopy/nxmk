@@ -66,6 +66,46 @@ accounts for the difference.
 Not merged to main: it changes the sampling instant for no measured
 benefit. Reconsider only alongside a phase-probe breakdown.
 
+## The 500 Hz discriminating test (2026-11-29, MEASURED)
+
+Set scan rate id 13 = 3 (2000 us period) over VIA, read the same
+counters, restore id 13 = 4. Zero code. Results:
+
+- `miss` STOPS GROWING entirely at 500 Hz (frozen count across all
+  readings) and actual settles at 498-499 Hz. So the deadline misses at
+  1 kHz are pure overrun, not a scheduling pathology.
+- raw is 1016 us at 500 Hz vs 1024-1031 us at 1 kHz, i.e. the raw scan
+  is period-independent real work.
+- **The ~1900 us outlier PERSISTS at 500 Hz** (max 1879-1919 us) with
+  zero misses. That refutes the "coalesced double scan" and
+  "overrun artifact" explanations: something genuinely stretches an
+  individual scan pass by ~900 us, independent of the period. Still
+  unexplained; it is now the top open question.
+
+Accounting identity, confirmed from the source: `missed` counts
+`notifications - 1`, i.e. piled-up timer fires. 810 serviced + 190
+piled = exactly 1000 fires/s, so the cycle is quantised into whole 1 ms
+periods. The "204 us outside raw" is publish plus peer-task work, and
+`wake_peak_us` (~1000 us MEASURED) conflates wake latency with the
+remainder of an overrunning scan, because the ISR latches its mark on a
+fire that lands mid-scan. Do not read it as a millisecond of lost
+scheduling.
+
+## Flash prefetch was off (2026-11-29, FIXED, MEASURED)
+
+`platform_init` set only `FLASH_ACR_LATENCY`. Enabling
+`FLASH_ACR_PRFTEN` with it: **812 -> 849 Hz**, misses ~184/s -> ~147/s,
+periodic max ~1930 -> ~1740 us, raw unchanged (the scan is already in
+SRAM, so the gain is in flash-resident publish/peer code). One line.
+
+## Scan tables were in flash (2026-11-29, FIXED)
+
+`row_pins[]` and `col_mux_bsrr[]` were `static const` and therefore in
+flash `.rodata` (0x0801cf44, 0x0801cf4c), read on every cell by the
+`.RamFunc` scanner. A section attribute covers code only. The NVM-stall
+immunity the RAM residency exists for did not hold. Now placed in
+`.RamFunc.scan_tables` (0x2000095c, 0x20000920).
+
 ## Remaining gap to 1 kHz (~32 us plus margin)
 
 Per-scan budget after the fix, 60 cells: IRQ-masked acquisition ~450 us
