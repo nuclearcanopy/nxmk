@@ -133,14 +133,25 @@ per-item approval, with the body shown first.
 - [x] 3 VIA id 65 -> **PR #31** (relates to #11)
 - [ ] 4 consumer keycode table
 - [ ] 5 derived layers
-- [~] 6 mutex gate -> branch `perf/l072-mutex-gate` pushed, built,
-      90 tests pass, body drafted at /tmp/pr6.md. NOT POSTED: per-PR
-      approval required and the blanket "send them" did not cover a
-      draft that did not exist yet.
-- [ ] 7 TinyUSB sizes
-- [ ] 8 combo fast path
-- [ ] 9 battery wait order
-- [ ] 10 SOF ISR divide
+- [~] 6 mutex gate -> `perf/l072-mutex-gate`, READY, body in
+      docs/upstream-prs/6-body.md. -160 B flash, -32 B bss on upstream.
+- [~] 7 TinyUSB sizes -> `perf/l072-tusb-sizes`, READY, body in
+      docs/upstream-prs/7-body.md. -168 B bss on upstream, per-symbol proof.
+- [~] 8 combo fast path -> `perf/core-combo-fast-path`, READY, body in
+      docs/upstream-prs/8-body.md. New test, mutation-checked on upstream.
+- [~] 9 battery wait order -> `fix/usb-battery-wait-order`, READY, body in
+      docs/upstream-prs/9-body.md. Static only, battery path untested.
+- [~] 10 SOF ISR divide -> `perf/hhkb-sof-isr-divide`, READY, body in
+      docs/upstream-prs/10-body.md. objdump proves __udivsi3 is gone.
+
+5 (derived keymap layers) deliberately NOT prepared: JIS cannot be
+tested here and it is the only item whose correctness argument rests on
+reading upstream's macro rather than on a measurement. Left for a JIS
+owner or for an ANSI-only variant if the maintainer wants it.
+
+Every READY branch is pushed to the fork, written by hand against
+`dev` at `1376c67d` in upstream formatting, builds Hybrid ANSI, and
+passes upstream's own 90-test suite. Each is one `gh pr create` away.
 - [x] comment on #8 with Hybrid ANSI measurements -> issuecomment-7262615876
 
 ### Workflow notes for the remaining PRs
