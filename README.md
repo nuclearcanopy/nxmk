@@ -8,7 +8,9 @@ no other MCU platforms, keyboards or Bluetooth code. Licensing: see
 ## Build
 
 ```bash
-./build_all.sh -b hhkb -d HHKB_HYBRID -c   # needs cmake, make, uv, arm-none-eabi-gcc
+./build_all.sh -b hhkb -d HHKB_HYBRID      # needs cmake, make, uv, arm-none-eabi-gcc
+# Do not pass -c: it wipes build/hhkb-script/ including .hfb artifacts kept
+# there. For a clean build use --build-dir with a fresh directory instead.
 bash tools/nxmk/check_image.sh              # size and vector gates
 ```
 

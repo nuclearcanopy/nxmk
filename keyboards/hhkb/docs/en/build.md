@@ -206,6 +206,8 @@ The tables above measure upstream DMK builds. One local build of this fork on 20
 
 `arm-none-eabi-size -A -d` on the same ELF reports `.data` 3,944, `.bss` 14,732 and `._user_heap_stack` 1,540 bytes: **20,216** of the 20,480 bytes of SRAM allocated, 264 unallocated. These numbers are indicative only; they change with compiler and options.
 
+A later build on 2026-11-29 (commit `d380bcea`, same toolchain, `./build_all.sh -d HHKB_HYBRID --build-dir <dir>`) after the 2026-11 performance audit (global LTO with the scan/ISR sources opted out, shared consumer keycode table, derived keymap layers 2/3, mutex and rgblight paths compiled out, TinyUSB endpoint table and event queue trims) measures `.bin` **55,904**, text 55,896, data 8, bss 16,088 (dec 71,992). The `.bin` sha256 is `9a31fe128415892ef7f2682894053a55bc395d528148a32cb6a1e61388d5d39e`, marker `DMKHHKB1|AHUX01|26.11.29-d380bce|END`. `arm-none-eabi-size -A -d` reports `.data` 3,944, `.bss` 14,552, `._user_heap_stack` 1,536: **20,032** allocated, 448 unallocated. The scan/ISR object code is byte-identical to the pre-LTO build; host tests and `tools/nxmk/check_image.sh` pass. Not yet verified on hardware.
+
 ### Memory and idle-work optimizations
 
 The EC curve LUT is built with Q20 integer arithmetic at startup or after a settings change. Its 252-byte RAM table and integer scan-path interpolation remain unchanged. Rebuilding occurs after the calibration loader returns, to avoid nesting their large stack frames on the matrix task.

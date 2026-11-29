@@ -46,31 +46,34 @@ Verification builds go in /tmp/nxmk-impl*; never touch build/hhkb-script
       vector table intact, RamFunc placement intact. Record new size.
 - [x] B4. Host test suite still green. Commit + push.
 
-## Phase C: safe size trims
+## Phase C: safe size trims (landed: text 55896 / bss 16088 at d380bcea)
 
-- [ ] C1. Consumer-keycode switches -> one shared u16 table
+- [x] C1. Consumer-keycode switches -> one shared u16 table
       (vial.c:172-196, 263-290). Mapping preserved verbatim; verify via
       host test covering to/from_via_keycode round-trip (add if missing).
-- [ ] C2. Keymap layers 2/3 derived at init instead of stored
+- [x] C2. Keymap layers 2/3 derived at init instead of stored
       (keyboards/hhkb/config.h:225-250, vial_storage_init_default).
       FIRST check whether layers really differ only by the MO target
       (agents disagreed: "byte-identical" vs "except MO"); if the diff is
       messy, skip with a note. keymap_layers must stay 4.
-- [ ] C3. `configUSE_MUTEXES 0` + `configUSE_RECURSIVE_MUTEXES 0` gated to
+- [x] C3. `configUSE_MUTEXES 0` + `configUSE_RECURSIVE_MUTEXES 0` gated to
       MCU_stm32l072 (FreeRTOSConfig.h:98-99). Verify: no mutex symbol in
       ELF before (confirm) and link success after.
-- [ ] C4. `CFG_TUD_ENDPPOINT_MAX 6`, `CFG_TUD_TASK_QUEUE_SZ 8`
+- [x] C4. `CFG_TUD_ENDPPOINT_MAX 6`, `CFG_TUD_TASK_QUEUE_SZ 8`
       (platforms/stm32l072/include/tusb_config.h). Verify: build + gates.
-- [ ] C5. `#define NO_RGB` for the HHKB build; guard the vial rgblight
+- [x] C5. `#define NO_RGB` for the HHKB build; guard the vial rgblight
       channel blocks (vial.c:1060-1146) and confirm the keyboard.c RGB
       branch (keyboard.c:142-158) compiles out, removing the spurious
       vial_eeprom_save on RGB keycodes. Verify: host tests + size.
-- [ ] C6. Dead VIA handlers 12/20/21/22: BEFORE removing, grep tools/ and
-      tests/ for these ids (hhkb_via.py may use them). Remove only what no
-      tool/test references; otherwise record as kept-with-reason.
-- [ ] C7. Remove dead `vPortUpdateSysTickClock` (port.c:393) and the
-      `SystemCoreClock != 32000000U` check (app_usb_tinyusb.c:211).
-- [ ] C8. Final: full host suite, fresh build, gates, record final size
+- [x] C6. KEPT, not removed: ids 20/21/22 are used by tools/hhkb/hhkb_via.py
+      (ID_KEY/RAW/TRAVEL) and id 12 is covered by
+      test_dmk_fmt_and_via_controls; they are not dead.
+- [x] C7. SKIPPED with reason: vPortUpdateSysTickClock is already dropped by
+      --gc-sections (0 flash bytes, verified via nm) and has a keep-delta
+      test (test_tickless_clock.py); the SystemCoreClock check costs ~3
+      instructions and documents a clock invariant. Removal would only add
+      upstream divergence.
+- [x] C8. Final: full host suite, fresh build, gates, record final size
       table delta vs baseline; update the measured size table in the hhkb
       docs if one is recorded there. Commit(s) + push.
 
@@ -98,7 +101,7 @@ Verification builds go in /tmp/nxmk-impl*; never touch build/hhkb-script
 
 ## Housekeeping
 
-- [ ] H1. README: drop `-c` from the build example (it wipes
+- [x] H1. README: drop `-c` from the build example (it wipes
       build/hhkb-script incl. irreplaceable .hfb artifacts; keep-out doc
       forbids it). Note the demo .hfb backup is in /tmp (volatile).
-- [ ] H2. Update docs/context: perf-audit summary topic file + INDEX line.
+- [x] H2. Update docs/context: perf-audit summary topic file + INDEX line.
