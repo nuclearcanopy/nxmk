@@ -118,6 +118,14 @@ From `.github/PULL_REQUEST_TEMPLATE.md` and the six prior PRs:
 6. `gh pr create --base dev` with the drafted body.
 7. Record the PR number here.
 
+## Approval rule learned the hard way
+
+CLAUDE.md says: never post or edit a PR or issue without explicit
+approval FOR THAT SPECIFIC ACTION. A blanket "send them" given before
+the drafts existed does not satisfy it. PRs #29-#32 and the #8 comment
+went out under that blanket instruction; everything after it waits for
+per-item approval, with the body shown first.
+
 ## Status
 
 - [x] 1 prefetch -> **PR #29**
@@ -125,7 +133,10 @@ From `.github/PULL_REQUEST_TEMPLATE.md` and the six prior PRs:
 - [x] 3 VIA id 65 -> **PR #31** (relates to #11)
 - [ ] 4 consumer keycode table
 - [ ] 5 derived layers
-- [ ] 6 mutex gate
+- [~] 6 mutex gate -> branch `perf/l072-mutex-gate` pushed, built,
+      90 tests pass, body drafted at /tmp/pr6.md. NOT POSTED: per-PR
+      approval required and the blanket "send them" did not cover a
+      draft that did not exist yet.
 - [ ] 7 TinyUSB sizes
 - [ ] 8 combo fast path
 - [ ] 9 battery wait order
