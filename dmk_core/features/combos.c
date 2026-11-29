@@ -206,6 +206,15 @@ static bool process_vial_release(uint8_t row, uint8_t col) {
 }
 #endif
 
+#ifdef VIAL
+static bool vial_combos_defined(void) {
+    for (int i = 0; i < VIAL_COMBO_ENTRIES; i++) {
+        if (vial_combos[i].output != 0) return true;
+    }
+    return false;
+}
+#endif
+
 static bool is_key_in_any_combo(uint8_t row, uint8_t col, uint16_t via_kc) {
 #ifdef VIAL
     if (via_kc != 0) {
@@ -269,6 +278,16 @@ bool combos_process_event(uint8_t row, uint8_t col, bool pressed, TickType_t now
     if (pressed) {
         uint16_t via_kc = 0;
 #ifdef VIAL
+#ifndef CHORDS_COUNT
+        // Fast path for the common case of no combo defined: skips the layer
+        // lookup and to_via_keycode translation on every press.
+        if (!vial_combos_defined()) {
+            if (s_keys_count > 0) {
+                chords_flush();
+            }
+            return false;
+        }
+#endif
         via_kc = to_via_keycode(layers_lookup_key(row, col));
 #endif
 
