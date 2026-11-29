@@ -32,6 +32,7 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+HIDRAW_SHIM = HERE / "hidraw_backend"
 sys.path.insert(0, str(HERE))
 import hhkb_via
 from patch_hybrid_hfb import BANK_SIZE, compute_crc16_mcrf4xx
@@ -127,21 +128,53 @@ def resolve_python(override=None):
     return None
 
 
+def hidraw_available():
+    """True when hidapi's root-free hidraw backend can be imported.
+
+    Flashing then needs no privileges: the keyboard's hidraw nodes carry
+    a logind ACL for the seat user. The libusb backend, by contrast,
+    needs /dev/bus/usb and therefore sudo.
+    """
+    try:
+        import hidraw  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
 def plan(args, python):
     """The full command plan as [(label, argv, display)].
 
     argv is None when no hidapi python could be resolved (dry run then
     prints the $PY placeholder and executes nothing).
     """
-    use_sudo = not args.no_sudo
+    # Default to the root-free hidraw backend when it exists. --sudo
+    # forces the privileged libusb path, --no-sudo forces unprivileged
+    # even without the backend (which will then fail loudly rather than
+    # silently prompting).
+    # An explicit --no-sudo wins over an explicit --sudo: asking for the
+    # unprivileged path should never silently escalate.
+    if args.no_sudo:
+        use_sudo = False
+    elif getattr(args, "sudo", False):
+        use_sudo = True
+    else:
+        use_sudo = not hidraw_available()
     script = str(HERE / "flash_and_verify.py")
     py_disp = '"$PY"' if python is None else shlex.quote(python)
+    # Upstream's flasher does a plain `import hid`; this redirects it to
+    # the same backend without editing that file (it is upstream-wins).
+    env_prefix = [] if use_sudo else [f"PYTHONPATH={HIDRAW_SHIM}"]
 
     def step(label, target, flags):
         argv = [python or "PY", target] + flags
         if use_sudo:
             argv = ["sudo", "-A"] + argv
-        display = ("sudo -A " if use_sudo else "") + f"{py_disp} {shlex.quote(target)}"
+        elif target.endswith("hhkb_flasher.py"):
+            argv = ["env", str(env_prefix[0])] + argv
+        display = ("sudo -A " if use_sudo else "") + (
+            f"{env_prefix[0]} " if env_prefix and target.endswith("hhkb_flasher.py") else ""
+        ) + f"{py_disp} {shlex.quote(target)}"
         if flags:
             display += " " + " ".join(shlex.quote(f) for f in flags)
         return (label, None if python is None else argv, display)
@@ -239,11 +272,14 @@ def internal(args):
 
 
 def next_command(then):
+    # console_capture goes through hhkb_via, which prefers the root-free
+    # hidraw backend, so only suggest sudo when that backend is missing.
+    prefix = '"$PY" ' if hidraw_available() else 'sudo -A "$PY" '
     if then == "capture":
-        return ('sudo -A "$PY" tools/hhkb/console_capture.py --seconds 240 '
+        return (prefix + 'tools/hhkb/console_capture.py --seconds 240 '
                 '--out console-$(date +%Y%m%d-%H%M%S).log '
                 '--summary console-$(date +%Y%m%d-%H%M%S).summary.txt')
-    return ('sudo -A "$PY" tools/hhkb/console_capture.py --seconds 240 '
+    return (prefix + 'tools/hhkb/console_capture.py --seconds 240 '
             '--out console-$(date +%Y%m%d-%H%M%S).log')
 
 
@@ -318,6 +354,9 @@ def main():
                         help="also start console_capture afterwards")
     parser.add_argument("--python", default=None,
                         help="python interpreter with hidapi (default: auto)")
+    parser.add_argument("--sudo", action="store_true",
+                        help="force the privileged libusb path even when the "
+                             "root-free hidraw backend is available")
     parser.add_argument("--timeout", type=float, default=60.0,
                         help="re-enumeration timeout per wait step (default 60). "
                              "The VIA interface has been observed to take 20-40 s "

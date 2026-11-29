@@ -70,9 +70,36 @@ class ViaRejected(HHKBError):
     """The firmware rejected a VIA value command."""
 
 
+def hid_backend_name(hid_module=None):
+    """Which hidapi backend is in use: 'hidraw', 'libusb' or 'injected'."""
+    module = _hid(hid_module)
+    if hid_module is not None:
+        return "injected"
+    return "hidraw" if getattr(module, "__name__", "") == "hidraw" else "libusb"
+
+
 def _hid(hid_module=None):
+    """The hidapi module, preferring the backend that does not need root.
+
+    The hidapi package ships two extensions: `hidraw`, built against
+    libhidapi-hidraw, which reaches the keyboard through the logind ACL
+    on /dev/hidrawN as the seat user; and `hid`, built against
+    libhidapi-libusb, which needs /dev/bus/usb and therefore root. Both
+    expose the same API, so prefer hidraw and keep hid as the fallback
+    for hosts that only ship it.
+
+    One behavioural difference to know: the libusb backend reports
+    usage_page 0 for every interface on this host, which is why the
+    tools select by interface_number. The hidraw backend reports real
+    usage pages, and interface_number stays correct on both.
+    """
     if hid_module is not None:
         return hid_module
+    try:
+        import hidraw
+        return hidraw
+    except ImportError:
+        pass
     try:
         import hid
     except ImportError as error:

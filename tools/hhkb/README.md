@@ -18,6 +18,18 @@ for every interface, so the tools select by `interface_number`:
 
 ## Prerequisites
 
+Root is no longer needed for anything here except when the hidraw
+backend is missing. The hidapi package ships two extensions: `hidraw`,
+which reaches the keyboard through the logind ACL on /dev/hidrawN as the
+seat user, and `hid`, which uses libusb and needs /dev/bus/usb.
+`hhkb_via.py` prefers `hidraw`, and `flash_and_verify.py` drops sudo and
+puts `hidraw_backend/` on the flasher's PYTHONPATH so upstream's
+`hhkb_flasher.py` uses the same backend unmodified. Pass `--sudo` to
+force the old privileged path.
+
+`tools/hhkb/via_hidraw.py` is a dependency-free alternative that talks
+to /dev/hidraw directly, used by `scan_sweep.py`.
+
 The HID python (hidapi is not in the repo venv):
 
 ```bash

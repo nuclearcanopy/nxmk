@@ -88,7 +88,9 @@ class PreflightTest(unittest.TestCase):
 
 class PlanTest(unittest.TestCase):
     def args(self, **overrides):
-        base = dict(image="build/x.hfb", timeout=30.0, no_sudo=False)
+        # sudo=True keeps these assertions independent of whether the
+        # host happens to have hidapi's root-free hidraw backend.
+        base = dict(image="build/x.hfb", timeout=30.0, no_sudo=False, sudo=True)
         base.update(overrides)
         return types.SimpleNamespace(**base)
 
@@ -111,6 +113,37 @@ class PlanTest(unittest.TestCase):
                                 "tools/hhkb/hhkb_flasher.py", "build/x.hfb",
                                 "--skip-verify"])
         self.assertIn("tools/hhkb/hhkb_flasher.py build/x.hfb --skip-verify", display)
+
+    def test_hidraw_backend_drops_sudo_and_shims_the_flasher(self):
+        """With the root-free backend, no step is privileged and only the
+        upstream flasher gets the import redirect."""
+        original = flash_and_verify.hidraw_available
+        flash_and_verify.hidraw_available = lambda: True
+        try:
+            steps = flash_and_verify.plan(
+                self.args(sudo=False), "/py")
+        finally:
+            flash_and_verify.hidraw_available = original
+        for label, argv, display in steps:
+            self.assertNotIn("sudo", argv, f"{label} should not need root")
+            self.assertFalse(display.startswith("sudo"), label)
+        flasher = [s for s in steps if "hhkb_flasher.py" in s[2]]
+        self.assertEqual(len(flasher), 1)
+        self.assertIn("hidraw_backend", flasher[0][2])
+        others = [s for s in steps if "hhkb_flasher.py" not in s[2]]
+        for label, _, display in others:
+            self.assertNotIn("hidraw_backend", display,
+                             f"{label} uses hhkb_via directly, no shim needed")
+
+    def test_sudo_flag_forces_the_privileged_path(self):
+        original = flash_and_verify.hidraw_available
+        flash_and_verify.hidraw_available = lambda: True
+        try:
+            steps = flash_and_verify.plan(self.args(sudo=True), "/py")
+        finally:
+            flash_and_verify.hidraw_available = original
+        for label, argv, _ in steps:
+            self.assertEqual(argv[:2], ["sudo", "-A"], label)
 
     def test_version_step_follows_the_flash_and_can_retry_long(self):
         steps = flash_and_verify.plan(self.args(timeout=60.0), "/py")
