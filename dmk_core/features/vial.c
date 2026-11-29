@@ -1054,6 +1054,10 @@ void vial_process_packet(uint8_t const *request, uint8_t *response) {
             break;
         }
 #ifndef NO_RGB
+        // Without RGB the handlers are gone, so a GET on the qmk_rgblight
+        // channel returns the echoed request (vial_process_packet copies it
+        // in), whose payload bytes a conforming client already sends as 0,
+        // matching what the rgb_* stubs used to write.
         uint8_t channel_or_id = request[1];
         if (channel_or_id == 2) { // VIA v3 qmk_rgblight channel
             uint8_t qmk_val = request[2];
