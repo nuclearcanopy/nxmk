@@ -12,3 +12,6 @@ matches the task.
 - `scan-deadline-saturation.md`: raw scan ~1.1 ms > 1 kHz deadline (774-786
   Hz effective), proven NOT caused by the audit, the upstream merge, or
   settings; reference points and open leads.
+- `upstream-contribution-triage.md`: which audit changes belong upstream vs
+  stay ours, dmk PR process facts (target `dev`, dprint reformat blocks
+  cherry-picks), and the orphan hook-table finding.
