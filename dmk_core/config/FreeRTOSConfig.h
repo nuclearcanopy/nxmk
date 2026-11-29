@@ -95,8 +95,15 @@
 #define configIDLE_SHOULD_YIELD 1
 
 /* Synchronization Related */
+#if defined(MCU_stm32l072)
+// No mutex exists in the L072/HHKB build (spi/i2c/rgb/split users are not
+// compiled); drop the priority-inheritance paths from the queue code.
+#define configUSE_MUTEXES 0
+#define configUSE_RECURSIVE_MUTEXES 0
+#else
 #define configUSE_MUTEXES 1
 #define configUSE_RECURSIVE_MUTEXES 1
+#endif
 #define configUSE_APPLICATION_TASK_TAG 0
 #define configUSE_COUNTING_SEMAPHORES 0
 #define configQUEUE_REGISTRY_SIZE 8

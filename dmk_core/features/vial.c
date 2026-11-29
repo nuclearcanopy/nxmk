@@ -1053,6 +1053,7 @@ void vial_process_packet(uint8_t const *request, uint8_t *response) {
         if (via_custom_value_command_kb(request, response)) {
             break;
         }
+#ifndef NO_RGB
         uint8_t channel_or_id = request[1];
         if (channel_or_id == 2) { // VIA v3 qmk_rgblight channel
             uint8_t qmk_val = request[2];
@@ -1091,6 +1092,7 @@ void vial_process_packet(uint8_t const *request, uint8_t *response) {
         default:
             break;
         }
+#endif // !NO_RGB
         break;
     }
 
@@ -1098,6 +1100,7 @@ void vial_process_packet(uint8_t const *request, uint8_t *response) {
         if (via_custom_value_command_kb(request, response)) {
             break;
         }
+#ifndef NO_RGB
         uint8_t channel_or_id = request[1];
         if (channel_or_id == 2) { // VIA v3 qmk_rgblight channel
             uint8_t qmk_val = request[2];
@@ -1134,6 +1137,7 @@ void vial_process_packet(uint8_t const *request, uint8_t *response) {
         default:
             break;
         }
+#endif // !NO_RGB
         break;
     }
 
