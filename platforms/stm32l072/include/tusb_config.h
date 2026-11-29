@@ -10,7 +10,12 @@ extern "C" {
 #define CFG_TUSB_MCU OPT_MCU_STM32L0
 #define CFG_TUSB_RHPORT0_MODE OPT_MODE_DEVICE
 #define CFG_TUD_ENDPOINT0_SIZE 64
-#define CFG_TUD_ENDPPOINT_MAX 8
+// Highest endpoint in use is 5 (PFU OUT); xfer_status is 16 B per entry.
+// The PMA/BTABLE allocator uses the fixed FSDEV_EP_COUNT independently.
+#define CFG_TUD_ENDPPOINT_MAX 6
+// Event queue: drained every <=2 ms by the USB task; 8 covers the
+// enumeration burst and saves 96 B of bss over the default 16.
+#define CFG_TUD_TASK_QUEUE_SZ 8
 
 #if defined(DEBUG_CONSOLE_ENABLE) && defined(VIAL)
 #define CFG_TUD_HID (3 + CFG_TUD_HID_PFU)
