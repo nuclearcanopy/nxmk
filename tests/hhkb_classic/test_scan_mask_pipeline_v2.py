@@ -24,6 +24,7 @@ typedef struct { uint16_t raw, travel; uint8_t col, row; bool valid, pressed; } 
 static rt_key_t s_rt_keys[MATRIX_COLS][MATRIX_ROWS];
 static hhkb_scan_cache_t s_scan_cache;
 static hhkb_scan_transition_t s_scan_transition[MATRIX_COLS][MATRIX_ROWS];
+static uint8_t s_waiting_count;
 PROCESSOR
 int main(void) {
     rt_cfg_t c = {.rt_enabled=true,.act_pm=500,.press_pm=50,.release_pm=100,.reset_pm=50};

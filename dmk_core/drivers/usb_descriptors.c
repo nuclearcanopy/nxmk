@@ -583,6 +583,7 @@ void vial_diag_task(void) {
 #endif
 #ifdef HHKB_SCAN_DIAGNOSTICS
 #if !HHKB_STALL_DIAG
+/* [STK] moved below [LAT]: ring priority goes to SCAN/LAT. */
             uint32_t scan_us = 0, scan_max_us = 0, work_max_us = 0, missed = 0, q_full = 0;
             hhkb_get_scan_diagnostics(&scan_us, &scan_max_us, &work_max_us, &missed, &q_full);
             debug_console_printf("[SCAN] actual=%lu Hz | raw=%lu us (max %lu) work_max=%lu us | miss=%lu q_full=%lu (usb=%lu)\r\n",
@@ -604,17 +605,30 @@ void vial_diag_task(void) {
             }
 #if (INCLUDE_uxTaskGetStackHighWaterMark == 1)
             {
-                // Task stack high-water marks (free words): sizing evidence for
-                // TASK_STACK_* trims.
+                // Printed before [SCAN]: the console ring (127 B usable)
+                // cannot hold this line after the longer [SCAN]/[LAT] pair.
                 extern uint32_t hhkb_matrix_stack_hwm(void);
                 extern uint32_t keyboard_task_stack_hwm(void);
                 extern uint32_t usb_task_stack_hwm(void);
-                debug_console_printf("[STK] free mtx=%lu kbd=%lu usb=%lu\r\n",
-                                     (unsigned long)hhkb_matrix_stack_hwm(),
-                                     (unsigned long)keyboard_task_stack_hwm(),
-                                     (unsigned long)usb_task_stack_hwm());
+                extern void hhkb_get_scan_cache_diag(uint8_t *cursor, uint8_t *flags);
+                extern void hhkb_get_scan_phase_diag(uint32_t *proc_us, uint32_t *wait_us,
+                                                     uint32_t *masked_us, uint32_t *scans);
+                extern void hhkb_get_scan_phase_detail(uint32_t *pre_us, uint32_t *upd_us,
+                                                       uint32_t scans);
+                uint8_t cache_cursor = 0, cache_flags = 0;
+                uint32_t ph_proc = 0, ph_wait = 0, ph_masked = 0, ph_scans = 0;
+                uint32_t ph_pre = 0, ph_upd = 0;
+                hhkb_get_scan_cache_diag(&cache_cursor, &cache_flags);
+                hhkb_get_scan_phase_diag(&ph_proc, &ph_wait, &ph_masked, &ph_scans);
+                hhkb_get_scan_phase_detail(&ph_pre, &ph_upd, ph_scans);
+                debug_console_printf("[STK] c=%u f=%u p=%lu q=%lu u=%lu w=%lu m=%lu\r\n",
+                                     (unsigned)cache_cursor, (unsigned)cache_flags,
+                                     (unsigned long)ph_proc, (unsigned long)ph_pre,
+                                     (unsigned long)ph_upd, (unsigned long)ph_wait,
+                                     (unsigned long)ph_masked);
             }
 #endif
+
 #endif
 #if HHKB_STALL_DIAG
             // Keep this line compact: the console ring is CONSOLE_BUF_SIZE-1

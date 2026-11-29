@@ -56,6 +56,48 @@ static inline uint16_t adc_finish_sample(void) {
 }
 
 static hhkb_scan_cache_t s_scan_cache;
+#if HHKB_RT_KEYMASK
+/* Steady-state gate: when every cache cell is rebuilt, no key is in a mode
+ * transition and the mode inputs (mask revision, RT enables) are unchanged,
+ * the per-key work collapses to threshold compare + lockout. Any input
+ * change forces full scans until one completes with stable inputs. */
+static bool s_mode_dirty = true;
+static uint8_t s_waiting_count;
+static uint32_t s_steady_mask_rev;
+static bool s_steady_rt_en, s_steady_classic_rt_en;
+#endif
+#ifdef HHKB_SCAN_DIAGNOSTICS
+// Cache health for the [STK] diag line: cur=60 steady means the cached
+// fast path serves every cell; a cursor that stays low or loops means the
+// per-scan snapshot keeps invalidating and keys run the uncached path.
+void hhkb_get_scan_cache_diag(uint8_t *cursor, uint8_t *flags) {
+    if (cursor) *cursor = s_scan_cache.rebuild_cursor;
+    if (flags) *flags = (uint8_t)((s_scan_cache.valid ? 1U : 0U) |
+                                  (s_scan_cache.fast_active ? 2U : 0U));
+}
+// Per-phase scan time, accumulated in TIM2 ticks across scans: previous-key
+// processing (overlapped with discharge), the remaining discharge wait, and
+// the IRQ-masked strobe/settle/ADC window. Read-and-reset by the USB task.
+static volatile uint32_t s_ph_proc, s_ph_wait, s_ph_masked, s_ph_scans;
+static volatile uint32_t s_ph_pre, s_ph_upd;
+void hhkb_get_scan_phase_diag(uint32_t *proc_us, uint32_t *wait_us,
+                              uint32_t *masked_us, uint32_t *scans) {
+    uint32_t p = s_ph_proc, w = s_ph_wait, m = s_ph_masked, n = s_ph_scans;
+    s_ph_proc = 0; s_ph_wait = 0; s_ph_masked = 0; s_ph_scans = 0;
+    if (!n) n = 1;
+    if (proc_us) *proc_us = p / (4U * n);
+    if (wait_us) *wait_us = w / (4U * n);
+    if (masked_us) *masked_us = m / (4U * n);
+    if (scans) *scans = n;
+}
+void hhkb_get_scan_phase_detail(uint32_t *pre_us, uint32_t *upd_us, uint32_t scans) {
+    uint32_t a = s_ph_pre, b = s_ph_upd;
+    s_ph_pre = 0; s_ph_upd = 0;
+    if (!scans) scans = 1;
+    if (pre_us) *pre_us = a / (4U * scans);
+    if (upd_us) *upd_us = b / (4U * scans);
+}
+#endif
 #if HHKB_RT_DEADBAND
 static rt_noise_t s_rt_noise[HHKB_RT_KEY_COUNT];
 void hhkb_get_noise_diag(uint8_t slot, uint8_t *col, uint8_t *row,
@@ -101,12 +143,15 @@ void scan_prepare_pending(scan_pending_t *pending, const rt_scan_cfg_t *scan, bo
         pending->travel = rt_scan_normalize(&s_rt_keys[pending->col][pending->row], pending->raw, scan);
 }
 
-// Pure RAM work: process the preceding key while C57 discharges.
+// Process the preceding key while C57 discharges. Steady scans use the RAM
+// fast path in hhkb_matrix_scan_raw; this general path runs only on mode
+// transitions, cache rebuilds, debug streaming and the end-of-scan flush, so
+// it lives in flash (NVM-stall exposure limited to those rare scans).
 // Logging and calibration callbacks must stay outside the acquisition IRQ mask.
 #if HHKB_RT_DEADBAND
 static __attribute__((noinline, section(".RamFunc"), optimize("O2")))
 #else
-static inline __attribute__((always_inline))
+static __attribute__((noinline, optimize("O2")))
 #endif
 bool scan_process_pending(scan_pending_t *pending, const rt_scan_cfg_t *scan,
 #if HHKB_RT_KEYMASK
@@ -114,6 +159,9 @@ bool scan_process_pending(scan_pending_t *pending, const rt_scan_cfg_t *scan,
 #endif
                           matrix_row_t matrix[], uint8_t lock_n) {
     if (!pending->valid) return false;
+#if HHKB_SCAN_PHASE_DIAG
+    uint16_t d_in = (uint16_t)TIM2->CNT;
+#endif
     rt_key_t *key = &s_rt_keys[pending->col][pending->row];
     matrix_row_t previous = matrix[pending->row];
 #if HHKB_RT_KEYMASK
@@ -121,16 +169,25 @@ bool scan_process_pending(scan_pending_t *pending, const rt_scan_cfg_t *scan,
     bool member = cache_valid ? s_scan_cache.key[pending->col][pending->row].rt_member :
                                 hhkb_rt_mask_member(mask, pending->col, pending->row);
     bool mode = member && scan->cfg.rt_enabled;
-    if (hhkb_scan_transition(&s_scan_transition[pending->col][pending->row], key,
-            &s_scan_cache.key[pending->col][pending->row], scan, mode, pending->raw)) {
+    hhkb_scan_transition_t *tr = &s_scan_transition[pending->col][pending->row];
+    bool tr_was_waiting = tr->waiting;
+    bool tr_hold = hhkb_scan_transition(tr, key,
+            &s_scan_cache.key[pending->col][pending->row], scan, mode, pending->raw);
+    if (tr->waiting != tr_was_waiting)
+        s_waiting_count = (uint8_t)(s_waiting_count + (tr->waiting ? 1 : -1));
+    if (tr_hold) {
         pending->pressed = (previous & (1U << pending->col)) != 0;
-        if (!s_scan_transition[pending->col][pending->row].waiting) {
+        if (!tr->waiting) {
             matrix[pending->row] &= ~(1U << pending->col);
             pending->pressed = false;
         }
         return previous != matrix[pending->row];
     }
     scan = hhkb_rt_select_cfg(member, scan, classic);
+#if HHKB_SCAN_PHASE_DIAG
+    uint16_t d_mid = (uint16_t)TIM2->CNT;
+    s_ph_pre += (uint16_t)(d_mid - d_in);
+#endif
 #if HHKB_RT_DEADBAND
     uint8_t slot = hhkb_rt_slot1_of(pending->col, pending->row);
     if (slot && member && !scan->cfg.rt_enabled && pending->raw != UINT16_MAX)
@@ -173,6 +230,9 @@ bool scan_process_pending(scan_pending_t *pending, const rt_scan_cfg_t *scan,
         pending->pressed = rt_update_raw_cached(key, &s_scan_cache.key[pending->col][pending->row], pending->raw);
     }
     // pending->pressed stays pre-lockout for the debug feed.
+#if HHKB_SCAN_PHASE_DIAG
+    s_ph_upd += (uint16_t)((uint16_t)TIM2->CNT - d_mid);
+#endif
     matrix_row_t bit = 1U << pending->col;
     if (rt_lockout(key, pending->pressed, (previous & bit) != 0, lock_n)) matrix[pending->row] |= bit;
     else matrix[pending->row] &= ~bit;
@@ -440,6 +500,20 @@ bool hhkb_matrix_scan_raw(matrix_row_t current_matrix[]) {
                       &scan_cfg, curve, &lock_rate, &lock_n);
     scan_pending_t pending = {0};
 
+#if HHKB_RT_KEYMASK
+    bool scan_inputs_changed = snapshot.revision != s_steady_mask_rev ||
+        prepared.cfg.rt_enabled != s_steady_rt_en ||
+        classic_prepared.cfg.rt_enabled != s_steady_classic_rt_en;
+    if (scan_inputs_changed) {
+        s_mode_dirty = true;
+        s_steady_mask_rev = snapshot.revision;
+        s_steady_rt_en = prepared.cfg.rt_enabled;
+        s_steady_classic_rt_en = classic_prepared.cfg.rt_enabled;
+    }
+    bool steady = !s_mode_dirty && s_waiting_count == 0 && !feed_travel &&
+                  s_scan_cache.rebuild_cursor >= HHKB_SCAN_CACHE_CELLS;
+#endif
+
     for (uint8_t col = 0; col < MATRIX_COLS; col++) {
         if (col == 8) {
             GPIOC->BRR  = (1U << 6);
@@ -454,7 +528,40 @@ bool hhkb_matrix_scan_raw(matrix_row_t current_matrix[]) {
             // settle_start is captured right after row release / mux selection,
             // so waiting 4 us since settle_start guarantees >=2 us of discharge.
             GPIOC->BSRR = (1U << 8);
+#if HHKB_SCAN_PHASE_DIAG
+            uint16_t ph_t0 = (uint16_t)TIM2->CNT;
+#endif
             if (__builtin_expect(feed_travel, 0)) scan_prepare_pending(&pending, &prepared, feed_travel);
+#if HHKB_RT_KEYMASK
+            if (__builtin_expect(steady, 1)) {
+                // Steady state (gate above): every cell cached, no transition
+                // pending, mode inputs unchanged. Semantically identical to
+                // scan_process_pending for these preconditions; equivalence is
+                // asserted by tests/hhkb_classic/test_scan_steady_path.py,
+                // which extracts the block between these markers.
+                /* steady-fast-path-begin */
+                if (pending.valid && pending.raw != UINT16_MAX) {
+                    rt_key_t *fk = &s_rt_keys[pending.col][pending.row];
+                    rt_raw_cache_t *frc = &s_scan_cache.key[pending.col][pending.row];
+                    matrix_row_t fprev = current_matrix[pending.row];
+                    bool fpressed = (frc->rt_member ? s_steady_rt_en : s_steady_classic_rt_en)
+                        ? rt_update_scan_cached(fk, frc,
+                              frc->rt_member ? &prepared : &classic_prepared, pending.raw, NULL)
+                        : rt_update_raw_cached(fk, frc, pending.raw);
+                    pending.pressed = fpressed;
+                    matrix_row_t fbit = 1U << pending.col;
+                    if (rt_lockout(fk, fpressed, (fprev & fbit) != 0, lock_n))
+                        current_matrix[pending.row] |= fbit;
+                    else
+                        current_matrix[pending.row] &= ~fbit;
+                    changed |= fprev != current_matrix[pending.row];
+                } else if (pending.valid) {
+                    // ADC timeout: reported bit and lockout state stay as they were.
+                    pending.pressed = s_rt_keys[pending.col][pending.row].down;
+                }
+                /* steady-fast-path-end */
+            } else
+#endif
             changed |= scan_process_pending(&pending, &prepared,
 #if HHKB_RT_KEYMASK
                                             &classic_prepared, &snapshot.mask,
@@ -462,7 +569,15 @@ bool hhkb_matrix_scan_raw(matrix_row_t current_matrix[]) {
                                             current_matrix, lock_n);
             if (__builtin_expect(feed_travel, 0))
                 scan_report_pending(&pending, false, false, debug_topre, &capture_failed);
+#if HHKB_SCAN_PHASE_DIAG
+            uint16_t ph_t1 = (uint16_t)TIM2->CNT;
+#endif
             scan_wait_since(settle_start, 4);
+#if HHKB_SCAN_PHASE_DIAG
+            uint16_t ph_t2 = (uint16_t)TIM2->CNT;
+            s_ph_proc += (uint16_t)(ph_t1 - ph_t0);
+            s_ph_wait += (uint16_t)(ph_t2 - ph_t1);
+#endif
 
             uint32_t saved_primask = __get_PRIMASK();
             __disable_irq();
@@ -490,6 +605,9 @@ bool hhkb_matrix_scan_raw(matrix_row_t current_matrix[]) {
             GPIOB->BSRR = row_pins[row];
             __set_PRIMASK(saved_primask);
             settle_start = (uint16_t)TIM2->CNT;
+#if HHKB_SCAN_PHASE_DIAG
+            s_ph_masked += (uint16_t)(settle_start - ph_t2);
+#endif
 
             if (is_calibrating) s_cal_samples[col][row] = val;
             // travel and pressed are assigned when this sample is processed.
@@ -501,6 +619,9 @@ bool hhkb_matrix_scan_raw(matrix_row_t current_matrix[]) {
         }
     }
 
+#if HHKB_SCAN_PHASE_DIAG
+    s_ph_scans++;
+#endif
     // Flush the last key in this pass; no sample is deferred to the next scan.
     scan_prepare_pending(&pending, &prepared, feed_travel);
     changed |= scan_process_pending(&pending, &prepared,
@@ -509,6 +630,12 @@ bool hhkb_matrix_scan_raw(matrix_row_t current_matrix[]) {
 #endif
                                     current_matrix, lock_n);
     scan_report_pending(&pending, false, false, debug_topre, &capture_failed);
+
+#if HHKB_RT_KEYMASK
+    // A completed full scan with stable mode inputs and nothing waiting has
+    // synced every key's transition state: steady scans may resume.
+    if (!steady && !scan_inputs_changed && s_waiting_count == 0) s_mode_dirty = false;
+#endif
 
     // During USB calibration peak phase, keep OpAmp on with C57 discharged
     // across the skipped period to avoid shifting R0 C0.

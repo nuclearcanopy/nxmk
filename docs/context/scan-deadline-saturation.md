@@ -24,6 +24,40 @@ still works; reports just arrive at ~780 Hz.
   miss per-key waits, or per-key overhead is real and instrumentable.
 - RESUME.md: "raw max 1494 us ... miss climbs linearly" was already seen.
 
+## Fixed so far (2026-11-29, measured on hardware)
+
+Steady-state fast path in `hhkb_matrix_scan_raw` (commit after e407d554):
+when every cache cell is rebuilt, no key is mid mode-transition, mode
+inputs are unchanged and no debug feed is active, per-key work collapses
+to threshold compare + lockout. Measured per-scan processing 648 -> 472 us
+(phase probes), raw 1101 -> 1032 us, effective 781 -> 810 Hz, and the SOF
+lock now acquires (`[LAT] lock=1`, err +-2 ticks) where it never did before.
+Equivalence is asserted bit-for-bit by tests/hhkb_classic/
+test_scan_steady_path.py (4320 samples, ASAN/UBSAN) and typing was
+confirmed on the unit.
+
+Also found: the per-key phase probes themselves cost ~150 us/scan, so they
+are now behind `HHKB_SCAN_PHASE_DIAG` (default 0). Any timing number taken
+with them enabled is inflated.
+
+## Remaining gap to 1 kHz (~32 us plus margin)
+
+Per-scan budget after the fix, 60 cells: IRQ-masked acquisition ~450 us
+(3 us row settle = 180 us, ADC ~53 us, GPIO/ADSTP/EOC the rest), key
+processing ~320 us, discharge wait ~33 us, and ~230 us of loop and
+prologue/epilogue overhead (mux writes, TIM2 reads, snapshot,
+scan_prepare_pass, final flush, publish).
+
+Candidates, cheapest first:
+1. Skip the ADSTP spin and ISR clear in `adc_start_sample` unless a prior
+   sample timed out (~12-30 us/scan, low risk).
+2. Trim the fixed prologue/epilogue (revision-gate the per-scan snapshot
+   and cfg prep, perf-audit F5).
+3. Row settle 3 -> 2 us (180 -> 120 us) ONLY with a scope A/B: the audit
+   rates this HIGH risk for signal integrity and recalibration.
+4. Timer+DMA-sequenced acquisition (perf-plan D4): removes the masked
+   window entirely, the only change that reaches 1 kHz with real margin.
+
 ## Open leads (next hardware session)
 
 1. Build with the pinned arm-gcc 15.3.1 and compare raw (toolchain delta).

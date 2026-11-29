@@ -182,6 +182,12 @@
  *   - SW6 OFF: Power Saving Enabled (no key wakeup from USB suspend).
  *   - SW6 ON:  Power Saving Disabled (immediate key wakeup).
  */
+/* Per-key scan phase timing probes ([STK] p/q/u/w/m). Five TIM2 reads per
+ * key inflate the scan by ~150 us: opt in only for timing investigations. */
+#ifndef HHKB_SCAN_PHASE_DIAG
+#define HHKB_SCAN_PHASE_DIAG 0
+#endif
+
 #ifndef HHKB_SW6_REBOOT_TO_BANK1
 #define HHKB_SW6_REBOOT_TO_BANK1 1
 #endif
