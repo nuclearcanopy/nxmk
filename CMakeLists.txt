@@ -110,7 +110,11 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 add_compile_definitions("MCU_${MCU}")
-add_compile_options(-Os -ffunction-sections -fdata-sections)
+# Global LTO; scan/ISR sources opt out in keyboards/hhkb/modules/ec/module.cmake
+# to keep their codegen byte-identical. -fno-ipa-icf works around a gcc-arm
+# 15.2 lto1 ICE (ipa_icf::sem_function::init segfault) on mixed LTO/non-LTO
+# links and is required while any TU opts out.
+add_compile_options(-Os -ffunction-sections -fdata-sections -flto -fno-ipa-icf)
 
 
 

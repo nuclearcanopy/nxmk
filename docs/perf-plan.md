@@ -33,18 +33,18 @@ Verification builds go in /tmp/nxmk-impl*; never touch build/hhkb-script
 - [x] A-commit: run full host test suite, build, gates; commit Phase A as
       separate logical commits; push.
 
-## Phase B: scan-safe LTO (measured -2252 B)
+## Phase B: scan-safe LTO (measured -2252 B; landed: -2228 B, text 56944)
 
-- [ ] B1. Rebuild post-Phase-A reference in /tmp/nxmk-impl-ref; disassemble
+- [x] B1. Rebuild post-Phase-A reference in /tmp/nxmk-impl-ref; disassemble
       scan/ISR TUs (classic_matrix, ec/matrix, rapid_trigger, sof_lock,
       dcd_stm32_fsdev, freertos port).
-- [ ] B2. Add global `-flto -fno-ipa-icf` (compile + link) and `-fno-lto`
+- [x] B2. Add global `-flto -fno-ipa-icf` (compile + link) and `-fno-lto`
       COMPILE_OPTIONS on the six scan/ISR TUs. (`-fno-ipa-icf` is required:
       gcc-arm 15.2 lto1 ICEs on mixed LTO/non-LTO without it.)
-- [ ] B3. Verify: build links, .bin produced, check_image.sh passes,
+- [x] B3. Verify: build links, .bin produced, check_image.sh passes,
       scan/ISR instruction streams byte-identical to B1 (modulo addresses),
       vector table intact, RamFunc placement intact. Record new size.
-- [ ] B4. Host test suite still green. Commit + push.
+- [x] B4. Host test suite still green. Commit + push.
 
 ## Phase C: safe size trims
 
