@@ -40,6 +40,32 @@ Also found: the per-key phase probes themselves cost ~150 us/scan, so they
 are now behind `HHKB_SCAN_PHASE_DIAG` (default 0). Any timing number taken
 with them enabled is inflated.
 
+## Tested and REFUTED: shortening the analog timings (2026-11-29)
+
+Upstream dmk shipped `86fba293` (row settle 3 -> 2 us wired, discharge
+timed from the PC8 assertion edge with a 2 us minimum instead of 4 us
+from an earlier origin) and `1afeba47` (ADC stop-and-discard guard split
+so the ADSTP wait overlaps settling, stale-completion discard still
+immediately before ADSTART). Ported onto the fork scan path on branch
+`perf/port-upstream-scan-timings`, host suite green, flashed and
+measured: raw 1031 -> 1036 us, 810 -> 809 Hz. **No change beyond noise**
+(band 1026-1038 us). The predicted ~60 us from the settle reduction did
+not appear.
+
+What that rules out: the IRQ-masked window (~450 us/scan, ~7.5 us/cell)
+is NOT dominated by the settle spin, and the 4 us discharge window was
+already fully absorbed by per-key processing (the measured residual
+discharge wait was only 33 us/scan, 0.55 us/cell). So per-cell wall time
+is dominated by something other than the two programmed delays:
+candidates are peripheral register access cost on this bus (each TIM2,
+ADC and GPIO access is an APB transaction), the EOC poll loop, and loop
+overhead. Note upstream reports ~780-850 us raw on its own builds, so
+either their measurement boundary differs or something else in our build
+accounts for the difference.
+
+Not merged to main: it changes the sampling instant for no measured
+benefit. Reconsider only alongside a phase-probe breakdown.
+
 ## Remaining gap to 1 kHz (~32 us plus margin)
 
 Per-scan budget after the fix, 60 cells: IRQ-masked acquisition ~450 us
