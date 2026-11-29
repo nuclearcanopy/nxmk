@@ -54,6 +54,28 @@ class HidrawMappingTest(unittest.TestCase):
         self.assertIn("not found", str(caught.exception))
 
 
+class DrainTest(unittest.TestCase):
+    def test_stale_answers_are_discarded_before_a_request(self):
+        """A queued answer for the same id must not be read as fresh."""
+        to_host, from_device = os.pipe()
+        os.set_blocking(to_host, False)
+
+        class Fake(via_hidraw.ViaHidraw):
+            def __init__(self):
+                self.fd = to_host
+
+        client = Fake()
+        stale = bytes([via_hidraw.CMD_GET, 0, 68, 99]).ljust(32, b"\x00")
+        os.write(from_device, stale)       # a previous answer, value 99
+        try:
+            client._drain()
+            ready, _, _ = __import__("select").select([to_host], [], [], 0)
+            self.assertEqual(ready, [], "drain left a stale report queued")
+        finally:
+            os.close(to_host)
+            os.close(from_device)
+
+
 class FramingTest(unittest.TestCase):
     """Drive the client against a pipe pair standing in for hidraw."""
 

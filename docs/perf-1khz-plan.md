@@ -95,7 +95,11 @@ the window (472 us of processing against 33 us of residual wait), so
 **key processing paces the scan, not the analog timing**. That is why
 shortening the analog constants produced exactly zero.
 
-- [ ] 2.1 Two-pass scan behind a build flag (`HHKB_TWO_PASS_SCAN`,
+- [ ] 2.1 Two-pass scan behind a build flag. NOW EVIDENCE-BACKED by 3.0:
+      the prototype already measures above 1 kHz. What remains is to
+      productionise it (the prototype classifies with the steady-path
+      arithmetic only and reuses s_cal_samples as its buffer, so it has
+      no slow-path, calibration or telemetry handling). (`HHKB_TWO_PASS_SCAN`,
       default off) so it can be A/B'd against the current scanner on
       one unit.
       - Pass A: fixed-cadence acquisition of all 60 cells into
@@ -146,7 +150,14 @@ logic out of the window, which is a crude two-pass prototype reusing
 and `--readings` adds per-cell raw ADC values to detect an analog shift.
 Image built and gate-checked: `nxmk-sweep-0b031101.hfb`, 160 tests pass.
 
-- [ ] 3.0 Run the sweep. Needs someone at the machine for the sudo
+- [x] 3.0 Run the sweep. DONE, and it clears two-pass: in-window
+      processing measured at ~8 us; one-pass is insensitive to the
+      nominal discharge below that; two-pass at discharge 2 / settle 3
+      measures 986 us instrumented, projecting to ~846 us shipping,
+      i.e. above 1 kHz with ~60 us margin. The analog gate passed
+      (median +0.8 counts across 30 matched cells between 2 us and 8 us
+      of discharge). Numbers in
+      docs/context/scan-deadline-saturation.md. ORIGINAL: Needs someone at the machine for the sudo
       prompt. Pass: a measured analog floor, plus a measured raw time
       for the two-pass prototype at that floor. That number decides
       whether 2.1 is worth building properly.

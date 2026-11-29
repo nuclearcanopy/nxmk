@@ -73,7 +73,7 @@ class ViaHidraw:
                     "is the keyboard connected and running DMK firmware?"
                 )
             node = table[ITF_VIA]
-        self.fd = os.open(node, os.O_RDWR)
+        self.fd = os.open(node, os.O_RDWR | os.O_NONBLOCK)
 
     def close(self):
         os.close(self.fd)
@@ -84,8 +84,26 @@ class ViaHidraw:
     def __exit__(self, *exc):
         self.close()
 
+    def _drain(self):
+        """Discard queued input reports before a request.
+
+        The firmware answers an earlier request into the same queue, and
+        a stale answer for the SAME id is indistinguishable from a fresh
+        one. Without this, a value written moments ago can read back as
+        its previous value, which silently corrupts a sweep.
+        """
+        while True:
+            ready, _, _ = select.select([self.fd], [], [], 0)
+            if not ready:
+                return
+            try:
+                os.read(self.fd, REPORT_SIZE)
+            except (BlockingIOError, OSError):
+                return
+
     def _exchange(self, command, value_id, value=0, timeout=1.0):
         request = bytes([command, 0, value_id, value & 0xFF]).ljust(REPORT_SIZE, b"\x00")
+        self._drain()
         # hidraw expects the report number first; this device has none, so 0.
         os.write(self.fd, b"\x00" + request)
         deadline = time.time() + timeout

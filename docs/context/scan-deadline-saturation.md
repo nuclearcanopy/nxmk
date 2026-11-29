@@ -66,6 +66,63 @@ accounts for the difference.
 Not merged to main: it changes the sampling instant for no measured
 benefit. Reconsider only alongside a phase-probe breakdown.
 
+## MEASURED: the delay sweep, and why two-pass is the answer (2026-11-29)
+
+Method: HHKB_SCAN_PHASE_DIAG build, VIA ids 68 (discharge us), 69
+(settle us), 70 (defer the per-key logic out of the window),
+`tools/hhkb/scan_sweep.py`, 7 s per point, telemetry off, no root.
+Reproduced twice within 5 us. NOTE: this build carries the per-cell
+phase probes, which cost about 140 us per scan, so raw here is inflated
+by that much against a shipping build.
+
+One-pass (per-key logic inside the discharge window):
+
+| nominal discharge | raw | rate |
+| ---: | ---: | ---: |
+| 2 us | 1149 us | 803 Hz |
+| 4 us | 1152 us | 802 Hz |
+| 6 us | 1157 us | 800 Hz |
+| 8 us | 1153 us | 798 Hz |
+| 10 us | 1222 us | 755 Hz |
+| 12 us | 1334 us | 694 Hz |
+
+Flat to 8 us, then linear. **That measures the in-window processing at
+about 8 us**: below it the nominal window is dead weight, which is
+exactly why porting upstream's shortened constants changed nothing.
+
+Two-pass prototype (logic moved out, buffer classified afterwards):
+
+| nominal discharge | raw | rate |
+| ---: | ---: | ---: |
+| 2 us | 986 us | 927 Hz |
+| 3 us | 999 us | 915 Hz |
+| 4 us | 1044 us | 874 Hz |
+| 6 us | 1170 us | 790 Hz |
+| 8 us | 1285 us | 719 Hz |
+
+Now the discharge is pure spin and costs about 50 us of raw per
+microsecond. Settle behaves the same: 2 us 990, 3 us 1046, 4 us 1121.
+
+At equal nominal discharge (4 us) two-pass saves 108 us of raw. At its
+best measured point (discharge 2, settle 3) it is 986 us instrumented,
+which projects to about 846 us on a shipping build, i.e. a cycle near
+939 us and **above 1 kHz with roughly 60 us of margin**. That is the
+first configuration measured on this unit that clears the target.
+
+### The analog gate passed
+
+Two-pass shortens the REAL discharge from about 8 us to the nominal
+value, so it is not analog-neutral and had to be checked. Method: EC
+telemetry sampled for 25 s at discharge 2 and at 8, per-cell median of
+(raw - calibrated baseline), matched by cell identity, 30 cells with at
+least 3 samples each. Result: median difference **+0.8 counts**, range
+-6 to +260 where the single large value is a key that was touched.
+Against a press travel near 2400 counts that is no shift. Shortening
+the real discharge to 2 us does not move the analog path on this unit.
+
+Caveat: thresholds were calibrated under the old timing, so a
+production switch should still be followed by a calibration check.
+
 ## Measurements need no root (2026-11-29)
 
 `hhkb_via.py` uses hidapi built against libusb, which needs
