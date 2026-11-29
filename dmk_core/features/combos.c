@@ -206,6 +206,16 @@ static bool process_vial_release(uint8_t row, uint8_t col) {
 }
 #endif
 
+#ifdef VIAL
+static bool vial_combos_defined(void) {
+    for (int i = 0; i < VIAL_COMBO_ENTRIES; i++) {
+        if (vial_combos[i].output != 0)
+            return true;
+    }
+    return false;
+}
+#endif
+
 static bool is_key_in_any_combo(uint8_t row, uint8_t col, uint16_t via_kc) {
 #ifdef VIAL
     if (via_kc != 0) {
@@ -268,6 +278,19 @@ bool combos_process_event(uint8_t row, uint8_t col, bool pressed, TickType_t now
     if (pressed) {
         uint16_t via_kc = 0;
 #ifdef VIAL
+#ifndef CHORDS_COUNT
+        // With no combo configured, which is the default, the lookup and
+        // the keycode translation below can only ever lead to the bypass
+        // branch: is_key_in_any_combo() can then match nothing, because
+        // its only source is the vial_combos loop. Take the bypass
+        // directly and skip both.
+        if (!vial_combos_defined()) {
+            if (s_keys_count > 0) {
+                chords_flush();
+            }
+            return false;
+        }
+#endif
         via_kc = to_via_keycode(layers_lookup_key(row, col));
 #endif
 
