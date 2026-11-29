@@ -86,6 +86,29 @@ with about 6 skipped fires per second.
 
 Session total: 781 Hz -> 994 Hz.
 
+10 minute soak, MEASURED (604 samples, telemetry off, no root):
+
+  rate     min 849, median 994, max 996 Hz; below 980 Hz in 1 of 604
+  raw      min 890, median 898, max 914 us
+  scan max min 914, median 935, max 964 us
+  miss     +744 total, 1.2/s
+  q_full   0
+
+The scan itself NEVER exceeds the 1 ms frame (worst 964 us over ten
+minutes). The residual 1.2 misses/s come from the cycle, not the scan:
+median raw 898 plus about 108 us of publish and peer work is 1006 us, so
+it spills a period about once a second. Closing that is now publish-path
+work, not scan work.
+
+Typing fidelity, MEASURED on the same build over 30 s of normal typing
+read from /dev/input/event2: 170 presses, 169 releases, **0 suspected
+chatter** (no same-key re-press under 15 ms), no key stuck repeating.
+
+Model identity, finally settled: the stock PFU bootloader reports its
+USB product string as "Happy Hacking Keyboard Professional HYBRID
+Type-S", so the unit IS the Hybrid Type-S. The PD-KB401W in the original
+brief was test-fixture data.
+
 The first cut was SLOWER than one-pass. Cause, and a lesson worth
 keeping: Pass B built its `scan_pending_t` with an aggregate
 initialiser and called `scan_prepare_pending`/`scan_report_pending`

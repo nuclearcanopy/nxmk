@@ -135,7 +135,13 @@ shortening the analog constants produced exactly zero.
       final-key handling. Credit: ChatGPT, who correctly noted our
       existing randomised test does not cover the new pipeline
       semantics.
-- [ ] 2.3 Measure on hardware. PARTIALLY DONE: 949 Hz with settle 3 us
+- [x] 2.3 Measure on hardware. DONE: 994 Hz median over a 10 minute
+      soak (604 samples), scan max 964 us so the scan always fits the
+      frame, q_full 0, and 30 s of typing showed 0 chatter with no
+      stuck keys. The stated pass criterion of ZERO missed generations
+      is NOT met (1.2/s): the cycle is 1006 us because of ~108 us of
+      publish and peer work, not because of the scan. Remaining gap is
+      publish-path work (see 4.3). WAS: PARTIALLY DONE: 949 Hz with settle 3 us
       MEASURED; the settle 2 us image is built and packaged but not yet
       flashed, and projects to ~1 kHz. Still owed: the 10 minute
       zero-miss run and the typing fidelity check. ORIGINAL: raw, rate, misses, outlier, and a typing
