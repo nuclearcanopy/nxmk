@@ -309,6 +309,12 @@ uint32_t from_via_keycode(uint16_t via_key) {
 static volatile bool s_eeprom_dirty = false;
 static volatile TickType_t s_eeprom_dirty_time = 0;
 
+// Default-keymap source for vial_storage_init_default. Keyboards may override
+// it to derive layers at init instead of storing duplicates in flash.
+__attribute__((weak)) uint32_t keymap_default_key(size_t layer, size_t key) {
+    return keymap[layer][key];
+}
+
 #ifdef VIA_FULL_SETTINGS_RESET
 enum {
     VIA_RESET_ARM = 37,
@@ -375,7 +381,7 @@ static void vial_storage_init_default(void) {
     size_t layers = keymap_layers > DYNAMIC_KEYMAP_MAX_LAYERS ? DYNAMIC_KEYMAP_MAX_LAYERS : keymap_layers;
     for (size_t l = 0; l < layers; l++) {
         for (size_t k = 0; k < NUM_KEYS; k++) {
-            dynamic_keymap[l][k] = keymap[l][k];
+            dynamic_keymap[l][k] = keymap_default_key(l, k);
         }
     }
 #if !defined(HHKB_COMPACT_STORAGE) || (defined(ENCODER_PINS_A) && defined(ENCODER_PINS_B))

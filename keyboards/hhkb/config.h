@@ -234,6 +234,7 @@ const uint32_t keymap[][NUM_KEYS] = {
         ___,    ___,    ___,    ___,    ___,    ___,    K_PPLS, K_PMNS, K_END,  K_PGDN, K_DOWN, ___,    ___,
                 ___,    ___,                    ___,                    ___,    ___
     },
+#ifndef VIAL
     [BASE_2] = {
         K_ESC,  K_1,    K_2,    K_3,    K_4,    K_5,    K_6,    K_7,    K_8,    K_9,    K_0,    K_MINS, K_EQL,  K_BKSL, K_GRAV,
         K_TAB,  K_Q,    K_W,    K_E,    K_R,    K_T,    K_Y,    K_U,    K_I,    K_O,    K_P,    K_LBRC, K_RBRC, K_BSPC,
@@ -252,10 +253,23 @@ const uint32_t keymap[][NUM_KEYS] = {
         ___,    ___,    ___,    ___,    ___,    ___,    K_PPLS, K_PMNS, K_END,  K_PGDN, K_DOWN, ___,    ___,
                 ___,    ___,                    ___,                    ___,    ___
     }
+#endif // !VIAL
 };
 // clang-format on
 
+#ifdef VIAL
+// Four logical layers, two stored: 2/3 mirror 0/1 with the Fn key pointing
+// into their own pair, derived at init instead of duplicating 480 B of flash.
+// Only vial_storage_init_default reads the static keymap in VIAL builds.
+const size_t keymap_layers = 4;
+uint32_t keymap_default_key(size_t layer, size_t key) {
+    uint32_t v = keymap[layer & 1][key];
+    if (layer >= 2 && v == MO(HHKB)) v = MO(HHKB_2);
+    return v;
+}
+#else
 const size_t keymap_layers = sizeof(keymap) / sizeof(keymap[0]);
+#endif
 #endif // DEFINE_KEYMAP
 
 #endif // CONFIG_H
