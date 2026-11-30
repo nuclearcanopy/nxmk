@@ -133,16 +133,19 @@ per-item approval, with the body shown first.
 - [x] 3 VIA id 65 -> **PR #31** (relates to #11)
 - [ ] 4 consumer keycode table
 - [ ] 5 derived layers
-- [~] 6 mutex gate -> `perf/l072-mutex-gate`, READY, body in
-      docs/upstream-prs/6-body.md. -160 B flash, -32 B bss on upstream.
-- [~] 7 TinyUSB sizes -> `perf/l072-tusb-sizes`, READY, body in
-      docs/upstream-prs/7-body.md. -168 B bss on upstream, per-symbol proof.
-- [~] 8 combo fast path -> `perf/core-combo-fast-path`, READY, body in
-      docs/upstream-prs/8-body.md. New test, mutation-checked on upstream.
-- [~] 9 battery wait order -> `fix/usb-battery-wait-order`, READY, body in
-      docs/upstream-prs/9-body.md. Static only, battery path untested.
-- [~] 10 SOF ISR divide -> `perf/hhkb-sof-isr-divide`, READY, body in
-      docs/upstream-prs/10-body.md. objdump proves __udivsi3 is gone.
+- [x] 6 mutex gate -> **PR #33**
+- [x] 7 TinyUSB sizes -> **PR #34**
+- [x] 8 RESHAPED to test-only -> **PR #36**. The optimisation was
+      measured and dropped: it skips 50-100 cycles per press (2-3 us)
+      for +32 B of flash, which is a bad trade when #8 says he has a few
+      hundred bytes free. The test it carried has independent value
+      (combos_process_event had zero coverage) and costs no flash, so it
+      went alone with the micro-opt described but not sent.
+- [x] 9 battery wait order -> **PR #37**. Reasoning upgraded from
+      "static" to provable: tud_mounted() is cfg_num != 0, and the
+      battery path deinits before setting the flag, so the 100 ms branch
+      is dead code as ordered. Battery hardware still untested.
+- [x] 10 SOF ISR divide -> **PR #35**
 
 5 (derived keymap layers) deliberately NOT prepared: JIS cannot be
 tested here and it is the only item whose correctness argument rests on
