@@ -37,7 +37,7 @@
 #else
 #define CONSOLE_BUF_SIZE 128
 #endif
-#ifndef NO_GAMEPAD
+#if !(defined(HHKB_GAMEPAD) && HHKB_GAMEPAD) && !defined(NO_GAMEPAD)
 #define NO_GAMEPAD
 #endif
 #ifndef NO_MIDI

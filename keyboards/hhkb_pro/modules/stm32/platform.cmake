@@ -22,6 +22,13 @@ if(KEYBOARD STREQUAL "hhkb_pro")
     else()
         set(MIDI OFF)
     endif()
+    if("HHKB_GAMEPAD" IN_LIST HHKB_MODELS OR "HHKB_GAMEPAD=1" IN_LIST HHKB_MODELS)
+        set(HHKB_BUILD_GAMEPAD ON)
+        set(GAMEPAD ON)
+    else()
+        set(HHKB_BUILD_GAMEPAD OFF)
+        set(GAMEPAD OFF)
+    endif()
 endif()
 
 list(REMOVE_ITEM FREERTOS_COMMON_SRC "${DMK_ROOT}/lib/freertos/heap_4.c")
@@ -154,9 +161,13 @@ endif()
 
 # Post-build packaging into .bin and HHKB .hfb container
 function(platform_post_build TARGET_NAME)
+    set(VIA_DEFINITION_ARGS --key-overrides)
+    if(HHKB_BUILD_GAMEPAD)
+        list(APPEND VIA_DEFINITION_ARGS --gamepad)
+    endif()
     add_custom_command(TARGET ${TARGET_NAME} POST_BUILD
         COMMAND python3 "${PLATFORM_DIR}/../../tools/generate_vial.py"
-            "${PLATFORM_DIR}/../../via.json" "${CMAKE_BINARY_DIR}/hhkb-pro-via.json" --key-overrides
+            "${PLATFORM_DIR}/../../via.json" "${CMAKE_BINARY_DIR}/hhkb-pro-via.json" ${VIA_DEFINITION_ARGS}
         VERBATIM)
     if(HHKB_BUILD_HYBRID)
         add_custom_command(TARGET ${TARGET_NAME} POST_BUILD

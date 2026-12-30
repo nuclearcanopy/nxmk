@@ -60,6 +60,17 @@ def add_key_overrides(via, first_address=80, keyboard="hhkb_pro"):
     via["menus"][0]["content"].append(menu)
 
 
+def add_gamepad(node):
+    # DIA offers the Gamepad keycodes only when the board metadata lists them.
+    if isinstance(node, str) and node.startswith("@board|") and "|caps=" in node:
+        return node + ",gamepad"
+    if isinstance(node, list):
+        return [add_gamepad(item) for item in node]
+    if isinstance(node, dict):
+        return {key: add_gamepad(value) for key, value in node.items()}
+    return node
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input_file", type=Path, help="Curated HHKB via.json")
@@ -69,11 +80,15 @@ def main():
     parser.add_argument("--key-overrides", action="store_true",
                         help="Generate the full VIA/DIA definition for HHKB_KEY_OVERRIDES")
     parser.add_argument("--studio", action="store_true", help="Use Studio key override addresses")
+    parser.add_argument("--gamepad", action="store_true",
+                        help="Offer the Gamepad keycodes in DIA for HHKB_GAMEPAD builds")
     args = parser.parse_args()
     if args.input_file.resolve() == args.output_file.resolve():
         parser.error("Input and output must differ; preserve the full VIA definition")
 
     via = json.loads(args.input_file.read_text(encoding="utf-8"))
+    if args.gamepad:
+        via = add_gamepad(via)
     if args.key_overrides:
         if args.studio:
             add_key_overrides(via, first_address=144, keyboard="hhkb_studio")

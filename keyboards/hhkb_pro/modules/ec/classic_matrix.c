@@ -1,5 +1,8 @@
 #include "analog_snapshot.h"
 #include "classic_matrix.h"
+#ifdef DMK_ANALOG_GAMEPAD
+#include "analog_gamepad.h"
+#endif
 #ifdef DMK_ANALOG_MIDI
 #include "analog_midi_runtime.h"
 #endif
@@ -512,6 +515,20 @@ static void publish_midi_depth(const rt_scan_cfg_t *scan) {
 }
 #endif
 
+#ifdef DMK_ANALOG_GAMEPAD
+__attribute__((noinline)) static void publish_gamepad_depth(const rt_scan_cfg_t *scan, bool is_calibrating) {
+    for (uint8_t i = 0; i < analog_gamepad_count(); ++i) {
+        uint8_t row, col;
+        analog_gamepad_position(i, &row, &col);
+        uint16_t raw = s_cal_samples[col][row];
+        if (is_calibrating)
+            analog_gamepad_sample(i, 0);
+        else if (raw != UINT16_MAX)
+            analog_gamepad_sample(i, rt_scan_normalize(&s_rt_keys[col][row], raw, scan));
+    }
+}
+#endif
+
 // Only a requested diagnostic snapshot uses this Flash-resident conversion pass.
 __attribute__((noinline)) static void publish_scan_snapshot(const rt_scan_cfg_t *prepared) {
     for (uint8_t col = 0; col < MATRIX_COLS; ++col) {
@@ -577,6 +594,10 @@ __attribute__((section(".RamFunc"), optimize("O2"))) bool hhkb_matrix_scan_raw(m
     bool buffer_samples = true;
 #else
     bool buffer_samples = is_calibrating || analog_snapshot;
+#endif
+#ifdef DMK_ANALOG_GAMEPAD
+    bool gamepad_active = analog_gamepad_count() != 0;
+    buffer_samples |= gamepad_active;
 #endif
 #if HHKB_RT_KEYMASK
     rt_cfg_t scan_cfg = snapshot.rt, classic_cfg = snapshot.classic;
@@ -922,6 +943,10 @@ __attribute__((section(".RamFunc"), optimize("O2"))) bool hhkb_matrix_scan_raw(m
         publish_scan_snapshot(&prepared);
 #ifdef DMK_ANALOG_MIDI
     publish_midi_depth(&prepared);
+#endif
+#ifdef DMK_ANALOG_GAMEPAD
+    if (gamepad_active)
+        publish_gamepad_depth(&prepared, is_calibrating);
 #endif
     // Calibration bookkeeping must not change the interval between key samples.
     if (capture || is_calibrating)

@@ -34,6 +34,10 @@
 #include "analog_midi_runtime.h"
 #endif
 
+#ifdef DMK_ANALOG_GAMEPAD
+#include "analog_gamepad.h"
+#endif
+
 #ifdef HHKB_DEEP_REPEAT
 #include "deep_repeat.h"
 #endif
@@ -387,6 +391,10 @@ void keyboard_check(void) {
         if (interval < next_deadline)
             next_deadline = interval;
     }
+#endif
+#ifdef DMK_ANALOG_GAMEPAD
+    if ((r = analog_gamepad_tick(now)) < next_deadline)
+        next_deadline = r;
 #endif
 #ifdef HHKB_DEEP_REPEAT
     if ((r = hhkb_repeat_tick(now)) < next_deadline)

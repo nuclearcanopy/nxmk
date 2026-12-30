@@ -2,6 +2,9 @@
 #include "app_usb_hid.h"
 #include "hooks.h"
 #include "keys.h"
+#ifdef DMK_ANALOG_GAMEPAD
+#include "analog_gamepad.h"
+#endif
 #include <string.h>
 
 static gamepad_state_t s_gamepad;
@@ -93,7 +96,7 @@ void gamepad_release_button(uint8_t button) {
     gamepad_send();
 }
 
-void gamepad_send(void) {
+bool gamepad_send(void) {
     int8_t x = s_gamepad.x;
     int8_t y = s_gamepad.y;
     int8_t z = s_gamepad.z;
@@ -105,10 +108,10 @@ void gamepad_send(void) {
 
     // Allow user modules to intercept or scale axes
     if (!hooks_dispatch_gamepad_report(&x, &y, &z, &rz, &rx, &ry, &dpad, &buttons)) {
-        return;
+        return true;
     }
 
-    USB_HID_SendGamepadReport(x, y, z, rz, rx, ry, dpad, buttons);
+    return USB_HID_SendGamepadReport(x, y, z, rz, rx, ry, dpad, buttons);
 }
 
 static inline int8_t gamepad_axis_from_pair(bool primary, bool opposite, int8_t val, int8_t opp_val) {
@@ -121,6 +124,12 @@ bool gamepad_process_key(uint16_t key, bool pressed) {
         gamepad_send();
         return true;
     }
+
+#ifdef DMK_ANALOG_GAMEPAD
+    // Key depth drives these axes; the digital press must not jump them.
+    if (analog_gamepad_is_axis(key))
+        return true;
+#endif
 
     switch (key) {
     case GP_DPAD_UP:

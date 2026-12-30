@@ -105,6 +105,16 @@ class HhkbGenerateVialTest(unittest.TestCase):
             self.assertIn("Input and output must differ", result.stderr)
             self.assertEqual(source.read_bytes(), original)
 
+    def test_gamepad_build_only_adds_the_dia_capability(self):
+        with tempfile.TemporaryDirectory() as directory:
+            plain, gamepad = Path(directory) / "plain.json", Path(directory) / "gamepad.json"
+            command = [sys.executable, str(GENERATOR), str(VIA)]
+            subprocess.run(command + [str(plain), "--key-overrides"], check=True)
+            subprocess.run(command + [str(gamepad), "--key-overrides", "--gamepad"], check=True)
+            expected = plain.read_text(encoding="utf-8")
+            self.assertEqual(expected.count("|caps=mouse\""), 1)
+            self.assertEqual(gamepad.read_text(encoding="utf-8"),
+                             expected.replace("|caps=mouse\"", "|caps=mouse,gamepad\""))
 
 if __name__ == "__main__":
     unittest.main()

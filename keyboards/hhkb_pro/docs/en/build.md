@@ -88,6 +88,16 @@ The rules share the compressed settings snapshot with the keymap and calibration
 
 A shortcut already in progress takes priority over an override. The hook identifies keys by HID usage, so avoid holding two positions mapped to the same input at once. The HHKB settings reset clears rules together with the keymap and calibration. The standard VIA EEPROM reset preserves the HHKB rules.
 
+## Analog gamepad
+
+Add `HHKB_GAMEPAD` to the model flags to add a USB gamepad whose sticks and triggers follow key travel:
+
+```bash
+./build_all.sh -b hhkb_pro -d HHKB_HYBRID,HHKB_GAMEPAD -c
+```
+
+Assign the `GP_LX_*`, `GP_LY_*`, `GP_RX_*`, `GP_RY_*`, `GP_LT` and `GP_RT` [keycodes](../../../../docs/en/keycodes.md) to any keys, preferably on a spare layer switched with `TG(n)`. For example, set A = `GP_RT` (accelerate) and D = `GP_LT` (brake) and steer with the mouse, or add `GP_LX_L` and `GP_LX_R` for steering. Load the generated `build/hhkb-pro-script/hhkb-pro-via.json` in DIA to pick them from the **Gamepad** palette; changes apply without reflashing. Calibrate the keyboard first. The option is off by default. See the [module README](../../../../modules/analog/analog_gamepad/README.md) for details and limits.
+
 ## Generating VIA/DIA and Vial Layouts
 
 `keyboards/hhkb_pro/via.json` is the single physical geometry source for ANSI and JIS key widths, offsets, and the stepped JIS Enter key. Edit that file when adjusting the layout while keeping matrix coordinates aligned with `config.h`.

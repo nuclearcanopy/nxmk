@@ -241,7 +241,7 @@ DMK предоставляет полную поддержку стандарт�
 - `void gamepad_set_dpad(uint8_t hat)` — Установка положения D-Pad (`GAMEPAD_HAT_CENTER`, `UP`, `UP_RIGHT`, `RIGHT`, `DOWN_RIGHT`, `DOWN`, `DOWN_LEFT`, `LEFT`, `UP_LEFT`).
 - `void gamepad_set_button(uint8_t button_num, bool pressed)` — Установка состояния кнопки (1..32).
 - `void gamepad_press_button(uint8_t button_num)` / `gamepad_release_button(uint8_t button_num)` — Нажатие и отпускание кнопки.
-- `void gamepad_send(void)` — Принудительная отправка отчета геймпада хосту (вызывает `hook_gamepad_report(...)`).
+- `bool gamepad_send(void)` — Принудительная отправка отчета геймпада хосту (вызывает `hook_gamepad_report(...)`). Возвращает `false`, если отчёт не отправлен и отправку нужно повторить.
 
 **Клавиши управления геймпадом в раскладке:**
 
@@ -249,6 +249,7 @@ DMK предоставляет полную поддержку стандарт�
 - **D-Pad:** `GP_DPAD_UP`, `GP_DPAD_DOWN`, `GP_DPAD_LEFT`, `GP_DPAD_RIGHT` (автоматический расчет диагоналей).
 - **Стики (цифровая симуляция):** `GP_LX_L`, `GP_LX_R`, `GP_LY_U`, `GP_LY_D`, `GP_RX_L`, `GP_RX_R`, `GP_RY_U`, `GP_RY_D`.
 - **Триггеры:** `GP_LT`, `GP_RT`.
+- С модулем [`analog_gamepad`](../../modules/analog/analog_gamepad/README.md) клавиши стиков и триггеров следуют глубине нажатия на аналоговых клавиатурах.
 
 ---
 

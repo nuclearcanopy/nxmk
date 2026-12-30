@@ -33,6 +33,50 @@ void debug_console_printf(const char *fmt, ...);
 #define VIAL_KEYBOARD_NAME "DMK Keyboard"
 #endif
 
+#ifdef DMK_ANALOG_GAMEPAD
+// Same payload as TUD_HID_REPORT_DESC_GAMEPAD, but the triggers (Rx, Ry) span
+// 0..127 so a released trigger reads as zero instead of half pressed.
+// clang-format off
+#define DMK_GAMEPAD_REPORT_DESC \
+    HID_USAGE_PAGE(HID_USAGE_PAGE_DESKTOP), \
+    HID_USAGE(HID_USAGE_DESKTOP_GAMEPAD), \
+    HID_COLLECTION(HID_COLLECTION_APPLICATION), \
+        HID_REPORT_ID(4) \
+        HID_USAGE(HID_USAGE_DESKTOP_X), \
+        HID_USAGE(HID_USAGE_DESKTOP_Y), \
+        HID_USAGE(HID_USAGE_DESKTOP_Z), \
+        HID_USAGE(HID_USAGE_DESKTOP_RZ), \
+        HID_LOGICAL_MIN(0x81), \
+        HID_LOGICAL_MAX(0x7f), \
+        HID_REPORT_COUNT(4), \
+        HID_REPORT_SIZE(8), \
+        HID_INPUT(HID_DATA | HID_VARIABLE | HID_ABSOLUTE), \
+        HID_USAGE(HID_USAGE_DESKTOP_RX), \
+        HID_USAGE(HID_USAGE_DESKTOP_RY), \
+        HID_LOGICAL_MIN(0), \
+        HID_REPORT_COUNT(2), \
+        HID_INPUT(HID_DATA | HID_VARIABLE | HID_ABSOLUTE), \
+        HID_USAGE(HID_USAGE_DESKTOP_HAT_SWITCH), \
+        HID_LOGICAL_MIN(1), \
+        HID_LOGICAL_MAX(8), \
+        HID_PHYSICAL_MIN(0), \
+        HID_PHYSICAL_MAX_N(315, 2), \
+        HID_REPORT_COUNT(1), \
+        HID_INPUT(HID_DATA | HID_VARIABLE | HID_ABSOLUTE), \
+        HID_USAGE_PAGE(HID_USAGE_PAGE_BUTTON), \
+        HID_USAGE_MIN(1), \
+        HID_USAGE_MAX(32), \
+        HID_LOGICAL_MIN(0), \
+        HID_LOGICAL_MAX(1), \
+        HID_REPORT_COUNT(32), \
+        HID_REPORT_SIZE(1), \
+        HID_INPUT(HID_DATA | HID_VARIABLE | HID_ABSOLUTE), \
+    HID_COLLECTION_END
+// clang-format on
+#else
+#define DMK_GAMEPAD_REPORT_DESC TUD_HID_REPORT_DESC_GAMEPAD(HID_REPORT_ID(4))
+#endif
+
 // HID Report Descriptor: Composite Keyboard (ID 1), Consumer (ID 2), Mouse (ID 3), Gamepad (ID 4)
 uint8_t const desc_hid_report[] = {
     TUD_HID_REPORT_DESC_KEYBOARD(HID_REPORT_ID(1)),
@@ -41,7 +85,7 @@ uint8_t const desc_hid_report[] = {
     TUD_HID_REPORT_DESC_MOUSE(HID_REPORT_ID(3)),
 #endif
 #ifndef NO_GAMEPAD
-    TUD_HID_REPORT_DESC_GAMEPAD(HID_REPORT_ID(4)),
+    DMK_GAMEPAD_REPORT_DESC,
 #endif
 };
 

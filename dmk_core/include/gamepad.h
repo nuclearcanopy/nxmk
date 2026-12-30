@@ -133,8 +133,9 @@ void gamepad_release_button(uint8_t button);
 
 /**
  * @brief Send current gamepad state to host as an HID input report.
+ * @return false if the report could not be queued and should be retried
  */
-void gamepad_send(void);
+bool gamepad_send(void);
 
 /**
  * @brief Process keycode in the gamepad range.
@@ -177,7 +178,9 @@ static inline void gamepad_press_button(uint8_t button) {
 static inline void gamepad_release_button(uint8_t button) {
     (void)button;
 }
-static inline void gamepad_send(void) {}
+static inline bool gamepad_send(void) {
+    return true;
+}
 static inline bool gamepad_process_key(uint16_t key, bool pressed) {
     (void)key;
     (void)pressed;

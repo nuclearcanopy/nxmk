@@ -241,7 +241,7 @@ DMK includes native DirectInput controller support featuring 6 analog axes, an 8
 - `void gamepad_set_dpad(uint8_t hat)` — Sets D-Pad direction (`GAMEPAD_HAT_CENTER`, `UP`, `UP_RIGHT`, `RIGHT`, `DOWN_RIGHT`, `DOWN`, `DOWN_LEFT`, `LEFT`, `UP_LEFT`).
 - `void gamepad_set_button(uint8_t button_num, bool pressed)` — Sets state of a button (1..32).
 - `void gamepad_press_button(uint8_t button_num)` / `gamepad_release_button(uint8_t button_num)` — Instant button press and release.
-- `void gamepad_send(void)` — Transmits current gamepad report to host (invokes `hook_gamepad_report(...)`).
+- `bool gamepad_send(void)` — Transmits current gamepad report to host (invokes `hook_gamepad_report(...)`). Returns `false` if the report was not sent and should be retried.
 
 **Keymap Gamepad Keys:**
 
@@ -249,6 +249,7 @@ DMK includes native DirectInput controller support featuring 6 analog axes, an 8
 - **D-Pad:** `GP_DPAD_UP`, `GP_DPAD_DOWN`, `GP_DPAD_LEFT`, `GP_DPAD_RIGHT` (with automatic diagonal resolution).
 - **Stick Simulation:** `GP_LX_L`, `GP_LX_R`, `GP_LY_U`, `GP_LY_D`, `GP_RX_L`, `GP_RX_R`, `GP_RY_U`, `GP_RY_D`.
 - **Triggers:** `GP_LT`, `GP_RT`.
+- With the [`analog_gamepad`](../../modules/analog/analog_gamepad/README.md) module, stick and trigger keys follow key travel on analog boards.
 
 ---
 
