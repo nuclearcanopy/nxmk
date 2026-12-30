@@ -10,7 +10,7 @@ enum {
     AXIS_KEYS = GP_RT - GP_LX_L + 1,
     AXES = 6,
     AXIS_MAX = 127,
-    MIN_STEP = 2, // Ignore single-count sensor noise between the end stops.
+    REVERSE_STEP = 4, // Jitter at part travel must not reverse the axis.
     REPORT_MS = 4,
     REBIND_MS = 100, // Pick up keymap edits made while the axes are active.
 };
@@ -27,6 +27,7 @@ static TickType_t last_rebind;
 static bool started, pending;
 static uint8_t owned; // Axes driven by this module, so digital users keep the others.
 static int8_t sent[AXES];
+static bool falling[AXES]; // Direction of the last accepted change.
 
 uint8_t analog_gamepad_count(void) {
     return binding_count;
@@ -96,7 +97,9 @@ static void update_axes(void) {
             continue;
         int delta = next[axis] - sent[axis];
         bool end_stop = !next[axis] || next[axis] == AXIS_MAX || next[axis] == -AXIS_MAX;
-        if (delta && (end_stop || delta >= MIN_STEP || delta <= -MIN_STEP)) {
+        bool same_way = (delta < 0) == falling[axis];
+        if (delta && (end_stop || same_way || delta >= REVERSE_STEP || delta <= -REVERSE_STEP)) {
+            falling[axis] = delta < 0;
             sent[axis] = next[axis];
             pending = true;
         }

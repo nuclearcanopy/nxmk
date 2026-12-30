@@ -82,15 +82,29 @@ int main(void) {
     assert(reports == 1 && report.ry == 63 && report.rx == 0 && report.x == 0);
     tick();
     assert(reports == 1);
-    press(W, 520); // One count of noise is ignored.
+    press(W, 495); // Three counts back is jitter.
     tick();
     assert(reports == 1);
     press(W, 950);
     tick();
     assert(reports == 2 && report.ry == 127);
+    for (unsigned i = 0; i < 20; ++i) { // Jitter just short of full stays quiet.
+        press(W, i & 1 ? 950 : 936);
+        tick();
+    }
+    assert(reports == 2 && report.ry == 127);
+    press(W, 915); // A real release is followed, then one count at a time.
+    tick();
+    assert(reports == 3 && report.ry == 121);
+    press(W, 908);
+    tick();
+    assert(reports == 4 && report.ry == 120);
+    press(W, 950);
+    tick();
+    assert(reports == 5 && report.ry == 127);
 
     // A digital press of an axis key must not disturb the analog value.
-    assert(gamepad_process_key(GP_LX_R, true) && reports == 2 && gamepad_get_state()->x == 0);
+    assert(gamepad_process_key(GP_LX_R, true) && reports == 5 && gamepad_get_state()->x == 0);
     // Buttons still work and carry the current axes.
     assert(gamepad_process_key(GP_A, true) && report.buttons == 1 && report.ry == 127);
     assert(gamepad_process_key(GP_A, false) && report.buttons == 0);
