@@ -5,7 +5,7 @@ from .hhkb_helpers import ROOT
 
 class RTKeyLayoutTest(unittest.TestCase):
     def test_default_positions(self):
-        source = (ROOT / "keyboards/hhkb/config.h").read_text()
+        source = (ROOT / "keyboards/hhkb_pro/config.h").read_text()
         layout = source.split("#define LAYOUT {", 1)[1].split("#define LAYOUT_DEFAULT", 1)[0]
         positions = [tuple(map(int, x)) for x in re.findall(r"\{(\d+),\s*(\d+)\}", layout)]
         expected = {"K_W": (2, 1), "K_A": (3, 3), "K_S": (3, 1),

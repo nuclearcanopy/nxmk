@@ -11,9 +11,10 @@ class ResetScenariosTest(unittest.TestCase):
     def test_via_actions_delays_and_failures(self):
         source = (ROOT / 'dmk_core/features/vial.c').read_text()
         start = source.index('#ifdef VIA_FULL_SETTINGS_RESET\nenum {')
-        end = source.index('static void vial_storage_init_default', start)
-        dispatcher = source[start:end].replace(
-            '__attribute__((weak)) bool vial_keyboard_reset_allowed(void) { return true; }',
+        end = source.index('void vial_storage_init_default', start)
+        dispatcher = source[start:end]
+        dispatcher = dispatcher.replace(
+            function(dispatcher, '__attribute__((weak)) bool vial_keyboard_reset_allowed('),
             'static bool vial_keyboard_reset_allowed(void) { return allowed; }')
         code = r'''
 #include <assert.h>
@@ -107,7 +108,7 @@ int main(void){
             elif isinstance(node, list):
                 for value in node:
                     visit(value)
-        visit(json.loads((ROOT / 'keyboards/hhkb/via.json').read_text()))
+        visit(json.loads((ROOT / 'keyboards/hhkb_pro/via.json').read_text()))
         self.assertEqual(controls['id_dmk_reset_execute']['content'][2], 38)
         self.assertEqual(controls['id_hhkb_recovery_execute']['content'][2], 64)
         self.assertEqual(controls['id_hhkb_bottom_dz']['content'][2], 65)
@@ -117,7 +118,7 @@ int main(void){
             self.assertEqual(controls[name]['showIf'], '{id_dmk_reset_arm} == 1')
 
     def test_bank1_entry_matches_classic_and_hybrid_recovery(self):
-        source = (ROOT / 'keyboards/hhkb/modules/dip_switch/dip_switch.c').read_text()
+        source = (ROOT / 'keyboards/hhkb_pro/modules/dip_switch/dip_switch.c').read_text()
         code = r'''
 #include <assert.h>
 #include <stdint.h>

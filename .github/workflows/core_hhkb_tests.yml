@@ -6,6 +6,7 @@ on:
     branches: [main, master, dev, nxmk]
     paths:
       - 'dmk_core/**'
+      - 'platforms/**'
       - 'cmake/**'
       - 'CMakeLists.txt'
       - 'build_all.sh'
@@ -13,12 +14,12 @@ on:
       - 'tests/**'
       - 'tools/**'
       - 'lib/**'
-      - 'platforms/**'
       - '.github/workflows/core_hhkb_tests.yml'
   pull_request:
     branches: [main, master, dev, nxmk]
     paths:
       - 'dmk_core/**'
+      - 'platforms/**'
       - 'cmake/**'
       - 'CMakeLists.txt'
       - 'build_all.sh'
@@ -26,7 +27,6 @@ on:
       - 'tests/**'
       - 'tools/**'
       - 'lib/**'
-      - 'platforms/**'
       - '.github/workflows/core_hhkb_tests.yml'
 
 permissions:

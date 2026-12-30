@@ -2,7 +2,7 @@
 #include <stdint.h>
 #include <string.h>
 #define EC_SETTINGS_MASK_HOST_TEST
-#include "../../keyboards/hhkb/modules/ec/ec_settings.c"
+#include "../../keyboards/hhkb_pro/modules/ec/ec_settings.c"
 
 static unsigned depth, enters, exits;
 #if HHKB_RT_KEYMASK

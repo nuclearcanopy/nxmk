@@ -42,8 +42,8 @@
 #else
 #define CFG_TUD_HID (1 + CFG_TUD_HID_PFU)
 #endif
-#if defined(HHKB_HYBRID) && HHKB_PFU_CHANNEL
-/* HHKB Hybrid: one more HID interface, the stock vendor channel (keyboards/hhkb/modules/pfu_channel). */
+#if defined(HHKB_PFU_CHANNEL) && HHKB_PFU_CHANNEL
+/* HHKB: one more HID interface, the stock vendor channel (keyboards/hhkb_pro/modules/pfu_channel). */
 #define CFG_TUD_HID_PFU 1
 #else
 #define CFG_TUD_HID_PFU 0
@@ -59,7 +59,5 @@
 #endif
 
 #define CFG_TUD_HID_EP_BUFSIZE 32
-#define CFG_TUD_CDC_RX_BUFSIZE 64
-#define CFG_TUD_CDC_TX_BUFSIZE 64
 
 #endif // _TUSB_CONFIG_H_

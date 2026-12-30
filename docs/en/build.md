@@ -1,10 +1,12 @@
-🌐 **Language / Язык:** [English](build.md) | [Русский](../ru/build.md)
+**Language / Язык:** [English](build.md) | [Русский](../ru/build.md)
 
-📖 **Documentation / Документация:** [Build](build.md) • [Config](config.md) • [Keycodes](keycodes.md) • [Keymap](keymap.md) • [Pins](pins.md) • [Vial](vial.md) • [Modules](modules.md) • [MIDI](midi.md) • [Wizard](https://htmlpreview.github.io/?https://github.com/aroum/dmk/blob/main/editor/wizard.html)
+**Documentation / Документация:** [Build](build.md) • [Config](config.md) • [Keycodes](keycodes.md) • [Keymap](keymap.md) • [Pins](pins.md) • [VIA/DIA/Vial](vial.md) • [DIA](dia.md) • [Modules](modules.md) • [MIDI](midi.md) • [Wizard](https://aroum.github.io/dmk/wizard/)
 
 ---
 
 ## Prerequisites
+
+Use `HHKB_MIDI` for USB MIDI on Classic and Classic Type-S. The default Hybrid firmware has insufficient free flash. See the [HHKB build commands](../../keyboards/hhkb_pro/docs/en/midi.md) and [MIDI layer diagrams](../../keyboards/hhkb_pro/docs/en/midi.md#layout-and-controls).
 
 Building the firmware requires the `ARM GCC` toolchain and `uv`.
 
@@ -113,12 +115,16 @@ To run the build, use the `build_all.sh` script (or `build_all.ps1` on Windows w
 ### Main Parameters
 
 - `--keyboard [NAME]` / `-b [NAME]` — Keyboard selection. `NAME` corresponds to the name of the subfolder in the `keyboards` directory.
+- `--build-dir [PATH]` — Separate build directory path.
+- `--platform-dir [PATH]` — External MCU platform package directory.
 - `--probe [PROBE]` / `-p [PROBE]` — Debugger selection for flashing `milandr`. Default is `j-link`.
-- `--mcu [MCU]` — Target microcontroller selection (`milandr`, `rp2040`, `rp2350`, `nrf52840`, `baikal`, `stm32l072`). Default is taken from `#define MCU <mcu>` or `#define DEFAULT_MCU <mcu>` in the keyboard's `config.h`; if omitted, defaults to `milandr`. The explicit `--mcu` flag always takes highest precedence and overrides the default.
+- `--mcu [MCU]` — Target microcontroller selection (`milandr`, `rp2040`, `rp2350`, `nrf52840`, `baikal`, or an external platform identifier). Default is taken from `#define MCU <mcu>` or `#define DEFAULT_MCU <mcu>` in the keyboard's `config.h`; if omitted, defaults to `milandr`. The explicit `--mcu` flag always takes highest precedence and overrides the default.
 - `--memory [SIZE]` — Flash memory size selection (e.g., `256KB`, `512KB`, `2MB`, `4MB`, `16MB`). Used for boards with external flash memory.
 - `--define [DEFS]` / `-d [DEFS]` — Compiler definitions, e.g., `-d LEFT, 6_COL_LAYOUT, KEEPER_KEYMAP`.
+- `-m, --modules [MODS]` — Include user/external modules (semicolon-separated paths).
+- `--nrf-port [PORT]` — Serial port for flashing `nrf52840` via USB (e.g., `/dev/tty.usbmodemXXX` or `auto`).
 - `--uf2` — Force generate UF2 file (note: `.bin` and `.uf2` are generated automatically whenever supported by the target platform).
-- `--dfu` — Force DFU mode when flashing Milandr (K1986BE92FI) via USB.
+- `--dfu` — Force DFU mode when flashing Milandr K1986BE92FI via USB.
 - `--lang [LANG]` — Set script language (`ru` or `en`).
 
 ### Combined Flags
@@ -148,12 +154,12 @@ For development boards with UF2 bootloaders (RP2040, RP2350, nRF52840, Baikal BE
 - **nRF52840**: [`nrfutil`](https://pypi.org/project/nrfutil/) / `adafruit-nrfutil` — Flashing via Adafruit DFU bootloader.
   - macOS: `brew install --cask nrfutil`
   - Linux / Windows: `pip install nrfutil` / `pip install adafruit-nrfutil`
-- **Milandr (K1986BE92FI)**:
+- **Milandr K1986BE92FI**:
   - **UF2 Mode (default)**: Automated `.uf2` copy to mounted drive `K1986VE92FI` using [K1986BE92FI-uf2-bootloader](https://github.com/aroum/K1986BE92FI-uf2-bootloader).
   - **DFU Mode (`--dfu`)**: [`dfu-util`](http://dfu-util.sourceforge.net/) — Flashing with legacy [K1986BE92FI-dfu-bootloader](https://github.com/aroum/K1986BE92FI-dfu-bootloader).
     - macOS: `brew install dfu-util`
     - Linux: `sudo apt install dfu-util`
-- **Baikal (BE-U1000)**: Automated `.uf2` copy to mounted drive `BAIKAL_LI` using [baikal-uf2-bootloader](https://github.com/aroum/baikal-uf2-bootloader).
+- **Baikal BE-U1000**: Automated `.uf2` copy to mounted drive `BAIKAL_LI` using [baikal-uf2-bootloader](https://github.com/aroum/baikal-uf2-bootloader).
 
 ### 3. External Debugger Flashing (`-f`, `--flash`)
 
@@ -225,7 +231,7 @@ Utility Links:
 ./build_all.sh -b pncateho --uf2 --mcu rp2040 -cf --memory 512KB
 ```
 
-### Baikal (BE-U1000)
+### Baikal BE-U1000
 
 **Clean build with USB 2.0 High Speed (480 Mbps, 8 kHz polling rate) and flash via USB (UF2):**
 
@@ -254,7 +260,13 @@ my-dmk-config/
 │   │   └── vial.json       # (Optional)
 │   └── magneteno/
 │       ├── config.h
-│       └── matrix_magneteno.c
+│       └── modules/
+│           ├── matrix_magneteno/
+│           │   ├── module.cmake
+│           │   └── matrix_magneteno.c
+│           └── hall_calibration/
+│               ├── module.cmake
+│               └── hall_calibration.c
 └── modules/                # (Optional) Custom external modules
     └── custom_display/
         ├── module.cmake
@@ -294,7 +306,7 @@ jobs:
           - keyboard: magneteno
             mcu: rp2350
             side: ""
-            modules: "tests/modules/hall_calibration;tests/modules/sharp_memory_lcd"
+            modules: "keyboards/magneteno/modules/hall_calibration;tests/modules/sharp_memory_lcd"
 
     steps:
       - name: Checkout User Config Repo
@@ -424,7 +436,7 @@ The version string `DMK_FW_VERSION` is embedded directly into the binary firmwar
 - **Development / Nightly Builds:** If HEAD is not an exact tag, the version is automatically composed from the latest commit date and 7-character short commit hash: `YY.MM.DD-<hash>` (e.g., `26.11.15-b8c21fe`).
 - **CI / Environment Overrides:** You can manually specify a version by setting the `DMK_FW_VERSION` environment variable or CMake variable before building:
   ```bash
-  cmake -B build -DKEYBOARD=hhkb -DDMK_FW_VERSION="26.11.15"
+  cmake -B build -DKEYBOARD=hhkb_pro -DDMK_FW_VERSION="26.11.15"
   ```
 - **Runtime Exposure:** The version is exposed via:
   1. USB Device Serial Number descriptor for VIA v3 builds (visible in OS device trees and browser HID dialogs).

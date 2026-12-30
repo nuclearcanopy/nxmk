@@ -1,7 +1,7 @@
 #include <assert.h>
-#include <stdio.h>
-#include <stdint.h>
 #include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "FreeRTOS.h"
@@ -15,16 +15,52 @@ const size_t keymap_layers = 1;
 void bootloader_jump(void) {}
 static unsigned settings_erases, keymap_erases, resets;
 static bool reset_allowed = true;
-bool vial_keyboard_reset_allowed(void) { return reset_allowed; }
-bool vial_keyboard_settings_reset(void) { ++settings_erases; return true; }
-bool vial_keyboard_keymap_reset(void) { ++keymap_erases; return true; }
-void platform_system_reset(void) { ++resets; }
-void hhkb_enter_bank1(void) { assert(0 && "settings reset must stay in DMK"); }
-int16_t keyboard_get_flat_key_index(uint8_t row, uint8_t col) { (void)row; (void)col; return 0; }
-void keyboard_send_key(uint16_t key, bool pressed) { (void)key; (void)pressed; }
+bool vial_keyboard_reset_allowed(void) {
+    return reset_allowed;
+}
+bool vial_keyboard_settings_reset(void) {
+    ++settings_erases;
+    return true;
+}
+bool vial_keyboard_keymap_reset(void) {
+    ++keymap_erases;
+    return true;
+}
+void platform_system_reset(void) {
+    ++resets;
+}
+void hhkb_enter_bank1(void) {
+    assert(0 && "settings reset must stay in DMK");
+}
+int16_t keyboard_get_flat_key_index(uint8_t row, uint8_t col) {
+    return row == 0 && col < 2 ? col : -1;
+}
+void keyboard_send_key(uint16_t key, bool pressed) {
+    (void)key;
+    (void)pressed;
+}
+uint8_t hhkb_gesc_overrides(void) {
+    return 0;
+}
+uint8_t hhkb_gesc_ignore(void) {
+    return 0;
+}
+uint8_t usb_get_effective_modifiers(void) {
+    return 0;
+}
+void usb_press_key_suppressed(uint8_t key, uint8_t suppressed) {
+    (void)key;
+    (void)suppressed;
+}
+void usb_set_suppressed_modifiers(uint8_t mask) {
+    (void)mask;
+}
+void oneshot_send_lazy_mods(void) {}
+void oneshot_on_tap_key(void) {}
 static bool s_mock_matrix[16][32] = {{0}};
 bool matrix_is_pressed(uint8_t row, uint8_t col) {
-    if (row < 16 && col < 32) return s_mock_matrix[row][col];
+    if (row < 16 && col < 32)
+        return s_mock_matrix[row][col];
     return false;
 }
 
@@ -33,17 +69,94 @@ uint16_t to_via_keycode(uint32_t dmk_key);
 uint32_t from_via_keycode(uint16_t via_key);
 void vial_process_packet(uint8_t const *request, uint8_t *response);
 
-int main(void) {
-    assert(to_via_keycode(MK(MOD_LCTRL|MOD_RSHIFT,K_A))==0);
-    assert(to_via_keycode(HT(MK(MOD_LCTRL|MOD_RSHIFT,K_NULL),K_A))==0);
-    assert(to_via_keycode(OS_MOD(MOD_LCTRL|MOD_RSHIFT))==0);
+static void test_keymap_buffer(void) {
+    uint8_t packet[32] = {0x13, 0, 0, 6, 0, 4, 0, 5, 0, 6};
+    uint8_t reply[32];
+    vial_process_packet(packet, reply);
+    assert(dynamic_keymap[0][0] == K_A && dynamic_keymap[0][1] == K_B);
 
-#ifdef HHKB_GRAVE_ESCAPE
+    packet[0] = 0x12;
+    memset(packet + 4, 0, 28);
+    vial_process_packet(packet, reply);
+    const uint8_t expected[] = {0, 4, 0, 5, 0, 1}; // Unmapped position reads as transparent.
+    assert(memcmp(reply + 4, expected, sizeof(expected)) == 0);
+}
+
+static void test_mouse_keycodes(void) {
+    const uint8_t mouse_keys[] = {
+        MS_UP,   MS_DOWN,  MS_LEFT,    MS_RIGHT,   MS_BTN1,     MS_BTN2,   MS_BTN3,   MS_BTN4,
+        MS_BTN5, MS_WH_UP, MS_WH_DOWN, MS_WH_LEFT, MS_WH_RIGHT, MS_ACCEL0, MS_ACCEL1, MS_ACCEL2,
+    };
+    for (unsigned i = 0; i < sizeof(mouse_keys); i++) {
+        uint8_t dmk_key = mouse_keys[i];
+        uint16_t via_key = (i < 9 ? 0xCD : 0xD9 - 9) + i;
+        assert(dmk_key == 0xF0 + i);
+        assert(to_via_keycode(dmk_key) == via_key);
+        assert(from_via_keycode(via_key) == dmk_key);
+
+        uint8_t request[32] = {0x05, 0, 0, 0, 0, via_key};
+        uint8_t response[32];
+        vial_process_packet(request, response);
+        assert(dynamic_keymap[0][0] == dmk_key);
+        request[0] = 0x04;
+        vial_process_packet(request, response);
+        assert(response[4] == 0 && response[5] == via_key);
+    }
+    assert(K_MS_UP == MS_UP && K_BTN5 == MS_BTN5 && K_ACL2 == MS_ACCEL2);
+}
+
+#ifndef NO_MIDI
+static void test_midi_keycodes(void) {
+    const uint16_t keys[] = {
+        MIDI_NOTE_C_SHARP_1, MIDI_SUSTAIN,   MIDI_MODULATION,     MIDI_PITCH_BEND_DOWN,
+        MIDI_PITCH_BEND_UP,  MIDI_OCTAVE_UP, MIDI_TRANSPOSE_DOWN, MIDI_CC_VAL_127(1),
+    };
+    for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); ++i) {
+        uint16_t key = keys[i];
+        uint8_t request[32] = {0x05, 0, 0, 0, key >> 8, key & 0xff};
+        uint8_t response[32];
+        vial_process_packet(request, response);
+        assert(dynamic_keymap[0][0] == key);
+        request[0] = 0x04;
+        vial_process_packet(request, response);
+        assert(response[4] == (key >> 8) && response[5] == (key & 0xff));
+    }
+}
+#endif
+
+int main(void) {
+    test_keymap_buffer();
+    test_mouse_keycodes();
+#ifndef NO_MIDI
+    test_midi_keycodes();
+#endif
+#ifdef TEST_WITH_GRAVE_ESCAPE
+    assert(from_via_keycode(0x7e00) == K_NULL && to_via_keycode(0x7e01) == 0);
+    assert(from_via_keycode(0x7c16u) == 0x7c16u && to_via_keycode(0x7c16u) == 0x7c16u);
+#else
+    assert(from_via_keycode(0x7e00) == 0x7e00 && to_via_keycode(0x7e01) == 0x7e01);
+    assert(from_via_keycode(0x7c16u) == K_NULL && to_via_keycode(0x7c16u) == 0);
+#endif
+    for (unsigned i = 0; i < 16; ++i) {
+        assert(from_via_keycode(0x5200 | i) == TO(i));
+        assert(to_via_keycode(TO(i)) == (0x5200 | i));
+        assert(from_via_keycode(0x5240 | i) == DF(i));
+        assert(to_via_keycode(DF(i)) == (0x5240 | i));
+    }
+    assert(from_via_keycode(0x5210) == K_NULL && from_via_keycode(0x525f) == K_NULL);
+    assert(from_via_keycode(0x52c0) == K_NULL && to_via_keycode(DF(16)) == 0);
+
+    assert(to_via_keycode(MK(MOD_LCTRL | MOD_RSHIFT, K_A)) == 0);
+    assert(to_via_keycode(HT(MK(MOD_LCTRL | MOD_RSHIFT, K_NULL), K_A)) == 0);
+    assert(to_via_keycode(OS_MOD(MOD_LCTRL | MOD_RSHIFT)) == 0);
+
+#ifdef DMK_GRAVE_ESCAPE
     assert(from_via_keycode(0x7c16) == 0x7c16);
     assert(to_via_keycode(0x7c16) == 0x7c16);
 #endif
     for (unsigned mods = 1; mods < 32; ++mods) {
-        if (!(mods & 15)) continue;
+        if (!(mods & 15))
+            continue;
         uint32_t key = from_via_keycode(0x52a0 | mods);
         assert((key & 0xff000000) == DMK_OS && (key & 0x10000));
         assert(to_via_keycode(key) == (0x52a0 | mods));
@@ -55,15 +168,17 @@ int main(void) {
         if (mods != 0) {
             uint16_t encoded = (uint16_t)((mods << 8) | 0x33);
             assert(from_via_keycode(encoded) == (uint32_t)MK(expected, K_SCLN));
-            if (mods & 0x0F) assert(to_via_keycode(from_via_keycode(encoded)) == encoded);
+            if (mods & 0x0F)
+                assert(to_via_keycode(from_via_keycode(encoded)) == encoded);
         }
         uint16_t mt = (uint16_t)(0x2000 | (mods << 8) | 0x33);
-        assert(from_via_keycode(mt) == (uint32_t)HT(MK(expected,K_NULL), K_SCLN));
-        if (mods & 0x0F) assert(to_via_keycode(from_via_keycode(mt)) == mt);
+        assert(from_via_keycode(mt) == (uint32_t)HT(MK(expected, K_NULL), K_SCLN));
+        if (mods & 0x0F)
+            assert(to_via_keycode(from_via_keycode(mt)) == mt);
     }
     assert(to_via_keycode((DMK_HT_LEGACY | (MOD_RCTRL << 8) | K_APP)) == 0x3165); // Existing EEPROM encoding.
-    assert(to_via_keycode(0x40001065) == 0x3165); // Prior dev format.
-    assert(to_via_keycode(HT(K_RCTL, K_APP)) == 0x3165); // Legacy static keymap.
+    assert(to_via_keycode(0x40001065) == 0x3165);                                 // Prior dev format.
+    assert(to_via_keycode(HT(K_RCTL, K_APP)) == 0x3165);                          // Legacy static keymap.
     for (unsigned layer = 0; layer < 16; ++layer) {
         uint16_t lt = 0x4000 | (layer << 8) | 0x33;
         assert(from_via_keycode(lt) == (uint32_t)HT(MO(layer), K_SCLN));
@@ -78,9 +193,8 @@ int main(void) {
     assert(from_via_keycode(0x1433) == MK(MOD_RALT, K_SCLN));
 
     // Exercise the actual VIA write/read commands, not only conversion helpers.
-    const uint16_t modified[] = {0x0133, 0x0233, 0x0433, 0x0833,
-                                 0x32E7, 0x3165, 0x2104, 0x2204, 0x2404, 0x2804, 0x3E04, 0x3F04,
-                                 0x1133, 0x1233, 0x1433, 0x1833, 0x0F33, 0x1E33, 0x1F33};
+    const uint16_t modified[] = {0x0133, 0x0233, 0x0433, 0x0833, 0x32E7, 0x3165, 0x2104, 0x2204, 0x2404, 0x2804,
+                                 0x3E04, 0x3F04, 0x1133, 0x1233, 0x1433, 0x1833, 0x0F33, 0x1E33, 0x1F33};
     for (unsigned i = 0; i < sizeof(modified) / sizeof(modified[0]); ++i) {
         uint8_t set[32] = {0x05, 0, 0, 0, modified[i] >> 8, modified[i] & 0xFF};
         uint8_t get[32] = {0x04, 0, 0, 0};
@@ -122,10 +236,10 @@ int main(void) {
     assert(from_via_keycode(0x00BE) == K_BRID);
     assert(to_via_keycode(K_BRID) == 0x00BE);
 
-    // Full consumer block roundtrip (0x00A8..0x00BE share one table).
+    // Full consumer block roundtrip: 0x00A8..0x00BE share one table.
     for (uint16_t v = 0x00A8; v <= 0x00BE; v++) {
         uint32_t k = from_via_keycode(v);
-        assert((k & 0xFF000000u) == 0x20000000u /* DMK_CONSUMER */);
+        assert((k & 0xFF000000u) == DMK_CONSUMER);
         assert(to_via_keycode(k) == v);
     }
 

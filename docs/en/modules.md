@@ -1,10 +1,10 @@
-🌐 **Language / Язык:** [English](modules.md) | [Русский](../ru/modules.md)
+**Language / Язык:** [English](modules.md) | [Русский](../ru/modules.md)
 
-📖 **Documentation / Документация:** [Build](build.md) • [Config](config.md) • [Keycodes](keycodes.md) • [Keymap](keymap.md) • [Pins](pins.md) • [Vial](vial.md) • [Modules](modules.md) • [MIDI](midi.md) • [Wizard](https://htmlpreview.github.io/?https://github.com/aroum/dmk/blob/main/editor/wizard.html)
+**Documentation / Документация:** [Build](build.md) • [Config](config.md) • [Keycodes](keycodes.md) • [Keymap](keymap.md) • [Pins](pins.md) • [VIA/DIA/Vial](vial.md) • [DIA](dia.md) • [Modules](modules.md) • [MIDI](midi.md) • [Wizard](https://aroum.github.io/dmk/wizard/)
 
 ---
 
-# External Modules & Extensions System in DMK
+# External Modules & Extensions
 
 DMK features a flexible external module system designed to allow adding custom hardware drivers, indicators, displays, sensors, and background tasks without modifying or polluting the core firmware codebase.
 
@@ -66,6 +66,12 @@ cmake -B build -DKEYBOARD=magneteno -DDMK_MODULES="tests/modules/hall_calibratio
 
 Both relative paths (resolved relative to repository root) and absolute paths (e.g. `/home/user/my_modules/my_module`) are supported.
 
+### Shared modules (`modules/`)
+
+The repository groups reusable features under `modules/common/` and `modules/analog/`. Select a shared module via `DMK_MODULES` or include its `module.cmake` from a board adapter. For example, `-DDMK_MODULES="modules/common/socd;modules/common/grave_escape"` enables the two key behaviors. A board that needs persistent settings supplies the corresponding VIA adapter.
+
+Board adapters also supply hardware details. The layer LED module receives GPIO pins, polarity, and power policy from the board. The rapid-trigger module receives normalized travel data from the board's analog scanner.
+
 ### Keyboard-Internal Modules (`keyboards/<keyboard>/modules/`)
 
 When a module belongs specifically to a given keyboard (such as `keyboards/omsk/modules/midi_jack` or custom matrix driver `keyboards/magneteno/modules/matrix_magneteno`):
@@ -100,6 +106,7 @@ Modules register callbacks with `DMK_HOOK_SUBSCRIBER` in `dmk_core/include/hooks
 | `void hook_mouse_report(uint8_t buttons, int8_t dx, int8_t dy, int8_t wheel, int8_t pan)`                                        | Before transmitting composite USB HID Mouse report               | Analytics, click LED feedback, or mirroring to secondary interfaces                               |
 | `void hook_gamepad_report(int8_t *x, int8_t *y, int8_t *z, int8_t *rz, int8_t *rx, int8_t *ry, uint8_t *hat, uint32_t *buttons)` | Before transmitting USB HID Gamepad report to host (`gamepad.c`) | Stick deadzone filtering, button remapping, analog axis calibration                               |
 | `void hook_midi_send(const uint8_t *msg, uint8_t len)`                                                                           | When MIDI message is dispatched (`midi.c`)                       | Physical DIN-5 / TRS MIDI Jack output via UART, BLE MIDI, CV/Gate                                 |
+| `void hook_midi_receive(const uint8_t packet[4])`                                                                                | When USB MIDI packet is received from host (`midi.c`)            | LED feedback, MIDI Thru forwarding, host sync                                                     |
 
 ### Hook Implementation Example:
 
@@ -140,10 +147,10 @@ Modules have full access to DMK core subsystems and FreeRTOS APIs:
 
 Unified GPIO operations across all supported MCUs (Milandr, RP2040, RP2350, nRF52840, Baikal):
 
-- `void hal_gpio_init(uint32_t pin)` — Initializes pin for GPIO operation.
-- `void hal_gpio_set_dir(uint32_t pin, bool out)` — Sets pin direction (`true` for output, `false` for input).
-- `void hal_gpio_put(uint32_t pin, bool value)` — Drives pin high (`true`) or low (`false`).
-- `bool hal_gpio_get(uint32_t pin)` — Reads current logical state of pin.
+- `void hal_gpio_init(pin_t gpio)` — Initializes pin for GPIO operation.
+- `void hal_gpio_set_dir(pin_t gpio, bool out)` — Sets pin direction (`true` for output, `false` for input).
+- `void hal_gpio_put(pin_t gpio, bool value)` — Drives pin high (`true`) or low (`false`).
+- `bool hal_gpio_get(pin_t gpio)` — Reads current logical state of pin.
 
 ### 4.2. Cross-Platform ADC HAL (`hal_adc.h`)
 
@@ -167,7 +174,7 @@ Universal hardware-independent bus abstraction for external sensors (IMUs, gyros
 High-speed hardware and bit-bang SPI master abstraction for displays (Sharp Memory LCD, ST7789), sensors, and Flash:
 
 - `bool hal_spi_init(pin_t sck, pin_t mosi, pin_t miso, uint32_t freq_hz, uint8_t mode)` — Initializes SPI master bus in modes `HAL_SPI_MODE_0` .. `HAL_SPI_MODE_3` at speeds up to 10 MHz.
-- `hal_spi_acquire()` / `hal_spi_release()` — Hold the SPI bus around chip select and all transfers in a transaction. Reinitialization with different parameters fails.
+- `bool hal_spi_acquire(void)` / `void hal_spi_release(void)` — Hold the SPI bus around chip select and all transfers in a transaction. Reinitialization with different parameters fails.
 - `bool hal_spi_write(const uint8_t *tx, size_t len)` — Transmits data buffer (MISO discarded).
 - `bool hal_spi_read(uint8_t rx_fill, uint8_t *rx, size_t len)` — Receives data by sending fill dummy bytes.
 - `bool hal_spi_transfer(const uint8_t *tx, uint8_t *rx, size_t len)` — Full-duplex simultaneous transmit and receive.
@@ -219,10 +226,10 @@ DMK includes a native USB HID mouse subsystem supporting concurrent motion, whee
 
 **Keymap Mousekeys:**
 
-- **Buttons:** `K_MS_BTN1`..`K_MS_BTN5` (aliases `K_BTN1`..`K_BTN5`).
-- **Cursor Movement:** `K_MS_UP`, `K_MS_DOWN`, `K_MS_LEFT`, `K_MS_RIGHT` (smooth non-linear acceleration physics configurable via `MOUSEKEY_BASE_SPEED`, `MOUSEKEY_MAX_SPEED`, `MOUSEKEY_TIME_TO_MAX`).
-- **Wheel Scrolling:** `K_MS_WH_UP`, `K_MS_WH_DOWN`, `K_MS_WH_LEFT`, `K_MS_WH_RIGHT`.
-- **Speed Modes:** `K_MS_ACCEL0` (Slow / precision pixel mode), `K_MS_ACCEL1` (Normal), `K_MS_ACCEL2` (Fast / turbo mode).
+- **Buttons:** `MS_BTN1`..`MS_BTN5` (aliases `K_BTN1`..`K_BTN5`).
+- **Cursor Movement:** `MS_UP`, `MS_DOWN`, `MS_LEFT`, `MS_RIGHT` (smooth non-linear acceleration physics configurable via `MOUSEKEY_BASE_SPEED`, `MOUSEKEY_MAX_SPEED`, `MOUSEKEY_TIME_TO_MAX`).
+- **Wheel Scrolling:** `MS_WH_UP`, `MS_WH_DOWN`, `MS_WH_LEFT`, `MS_WH_RIGHT`.
+- **Speed Modes:** `MS_ACCEL0` (Slow / precision pixel mode), `MS_ACCEL1` (Normal), `MS_ACCEL2` (Fast / turbo mode).
 
 ### 4.8. Standard USB HID Gamepad (DirectInput) (`gamepad.h`)
 
@@ -240,7 +247,7 @@ DMK includes native DirectInput controller support featuring 6 analog axes, an 8
 
 - **Buttons:** `GP_BTN1`..`GP_BTN32`, controller aliases `GP_A`, `GP_B`, `GP_X`, `GP_Y`, `GP_LB`, `GP_RB`, `GP_SELECT`, `GP_START`, `GP_L3`, `GP_R3`.
 - **D-Pad:** `GP_DPAD_UP`, `GP_DPAD_DOWN`, `GP_DPAD_LEFT`, `GP_DPAD_RIGHT` (with automatic diagonal resolution).
-- **Stick Simulation:** `GP_LX_UP`, `GP_LX_DOWN`, `GP_LX_LEFT`, `GP_LX_RIGHT`, `GP_LY_UP`, `GP_LY_DOWN`, `GP_LY_LEFT`, `GP_LY_RIGHT`, `GP_RX_*`, `GP_RY_*`.
+- **Stick Simulation:** `GP_LX_L`, `GP_LX_R`, `GP_LY_U`, `GP_LY_D`, `GP_RX_L`, `GP_RX_R`, `GP_RY_U`, `GP_RY_D`.
 - **Triggers:** `GP_LT`, `GP_RT`.
 
 ---
@@ -323,6 +330,29 @@ The repository includes tested reference implementations in `tests/modules/`:
 Custom external modules do not need to reside inside the DMK core source tree. You can place them in your standalone user configuration repository (e.g. inside a `modules/my_module` directory) and pass their paths to CMake using the `-DDMK_MODULES` flag.
 
 For complete repository layout instructions and a ready-to-use **GitHub Actions CI/CD** workflow matrix template, see the [Build Guide (build.md)](build.md#automated-build-in-custom-repository-github-actions).
+
+## FFI modules from Rust, Zig, and Go
+
+A foreign function interface (FFI) lets DMK and a module call each other through the C ABI. Build the module for the same MCU and ABI as the firmware, then link its static library in `module.cmake`. The library becomes part of the firmware image.
+
+### Rust example for RP2040
+
+The [RP2040 example](../../tests/modules/rust_ffi) exports `keyboard_platform_init` and `hook_process_key` directly from `#![no_std]` Rust. Rust declares `hal_i2c_init`, `hal_i2c_read_reg`, and `keyboard_send_key` in an `unsafe extern "C"` block and calls them without a C wrapper. DMK initializes the bus from the Rust init hook. On an F24 press, Rust reads register 0 at I²C address `0x68` and forwards the press as F23 only if the fixture returns `0x42`. It remembers that decision for release. The host test supplies these responses through C stubs. The demo uses GPIO20/21 on Nizkoteno and requires an F24 assignment and a device with the expected response to exercise this path on hardware.
+
+Match the C headers when declaring signatures. On RP2040, `pin_t` is `u8`, C `size_t` is `usize`, and C `bool` maps to Rust `bool`. Keep a valid buffer alive for the I²C call and check its return value. These I²C calls use the task-context HAL, and the demo sends keys from the keyboard task. The example uses a unique linker anchor to pull the Rust object out of the static archive. Without an explicit reference, the weak DMK hook definitions can satisfy the linker on their own. CI runs the host test and builds the example for RP2040.
+
+Run these commands from the DMK checkout with the ARM toolchain and a rustup-managed Rust toolchain supporting edition 2024.
+
+```sh
+rustup target add thumbv6m-none-eabi
+cmake -S . -B build-rust-ffi -DKEYBOARD=nizkoteno -DMCU=rp2040 \
+  -DDMK_MODULES=tests/modules/rust_ffi -DDMK_RUSTC="$(rustup which rustc)"
+cmake --build build-rust-ffi
+```
+
+Zig can use the same adapter pattern with exported C ABI functions and a static library built for the target MCU. Go on bare metal needs a separate integration experiment with TinyGo to establish how its runtime starts and coexists with FreeRTOS. The example covers Rust on RP2040.
+
+---
 
 ## External MCU platform packages
 
@@ -407,7 +437,7 @@ endfunction()
 
 ### Replacing hardware drivers
 
-For an external package, `drivers/` is used automatically. A file with the same name replaces a selected source under `dmk_core/drivers/`, in both core and platform source lists. For example, `drivers/gpio.c` replaces DMK's MCU-dispatching `gpio.c`; `drivers/app_usb_tinyusb.c` can replace the default transport. Features such as layers and HT are not replaced by this mechanism. Optional bus drivers are selected only when the keyboard/modules use them.
+For an external package, `drivers/` is used automatically. A file with the same name replaces a selected source in the core or platform source list. For example, `drivers/gpio.c` supplies the platform GPIO implementation, and `drivers/app_usb_tinyusb.c` can replace the default transport. Features such as layers and HT are not replaced by this mechanism. Optional bus drivers are selected only when the keyboard/modules use them.
 
 To use another directory, set `DMK_PLATFORM_DRIVER_DIR` in the manifest (relative to the platform package, or absolute). To supply several implementations in one source/library, set `DMK_PLATFORM_EXCLUDE_DRIVERS` to a list of default driver filenames and include your replacement code in `PLATFORM_SRC`/`PLATFORM_LIBS`:
 
@@ -417,6 +447,15 @@ list(APPEND PLATFORM_SRC "${PLATFORM_DIR}/hal_combined.c")
 ```
 
 Excluding a driver does not disable the feature: its API must still be implemented. Implement storage, RGB and split support if the configuration enables them; they are not supplied automatically for arbitrary silicon. Driver selection, SDK initialization and feature dependencies belong to the platform package. Preserve the licenses of SDK/RTOS/borrowed port sources.
+
+### Optional platform overrides
+
+A platform may place the following optional files on its include path through `PLATFORM_INC`. The keyboard-specific packages provide real examples.
+
+- `dmk_platform_gpio.h` supplies inline GPIO access and snapshot functions for an external implementation. Pair it with the platform GPIO driver selected through `DMK_PLATFORM_DRIVER_DIR`.
+- `dmk_platform_freertos.h` sets platform-specific FreeRTOS values before the common defaults. Use consistent values for the kernel and its callers.
+- `dmk_platform_usb.h` supplies options or helpers consumed by the shared TinyUSB transport. For example, `DMK_USB_ENUMERATION_WAIT_MS` sets its enumeration polling interval.
+- To implement Vial storage, add a source file to `PLATFORM_SRC` and define `vial_platform_storage_load` and `vial_platform_storage_save_now`. Alternatively, put both functions in `dmk_platform_vial_storage.inc` on the include path. Vial includes that file directly and omits its weak load/save defaults. `dmk_platform_vial_reset.inc` can supply `vial_platform_settings_reset` when `VIA_FULL_SETTINGS_RESET` is enabled.
 
 ### Local and remote-config builds
 
@@ -461,7 +500,7 @@ In a remote configuration repository, check out both repositories and build dire
 
 A separately maintained platform repository can also be checked out/submoduled and selected with `--platform-dir`; DMK does not implicitly download SDKs or execute remote manifests by URL.
 
-The tested example in `tests/platform_repo_example/` uses the new identifier `external_demo` and a reused STM32 SDK only as a build fixture. Do not flash it to a real keyboard. CI clones it as an independent config repository and builds an ARM ELF, `.bin` and `.hex`, including a replacement HAL and an ordinary module. Run that integration test locally with:
+The tested example in `tests/platform_repo_example/` uses the new identifier `external_demo` as a build fixture. Do not flash it to a real keyboard. CI clones it as an independent config repository and builds an ARM ELF, `.bin` and `.hex`, including a replacement HAL and an ordinary module. Run that integration test locally with:
 
 ```bash
 DMK_TEST_EXTERNAL_ARM=1 uv run python3 -m unittest tests.test_external_platform

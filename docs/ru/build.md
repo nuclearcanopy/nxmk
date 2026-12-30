@@ -1,10 +1,12 @@
-🌐 **Язык / Language:** [Русский](build.md) | [English](../en/build.md)
+**Язык / Language:** [Русский](build.md) | [English](../en/build.md)
 
-📖 **Навигация / Navigation:** [Сборка](build.md) • [Конфигурация](config.md) • [Коды клавиш](keycodes.md) • [Раскладка](keymap.md) • [Пины](pins.md) • [Vial](vial.md) • [Модули](modules.md) • [MIDI](midi.md) • [Визард](https://htmlpreview.github.io/?https://github.com/aroum/dmk/blob/main/editor/wizard.html)
+**Навигация / Navigation:** [Сборка](build.md) • [Конфигурация](config.md) • [Коды клавиш](keycodes.md) • [Раскладка](keymap.md) • [Пины](pins.md) • [VIA/DIA/Vial](vial.md) • [DIA](dia.md) • [Модули](modules.md) • [MIDI](midi.md) • [Визард](https://aroum.github.io/dmk/wizard/)
 
 ---
 
 ## Установка зависимостей
+
+Флаг `HHKB_MIDI` включает USB MIDI на Classic и Classic Type-S. В стандартной сборке Hybrid не хватает флеш-памяти. См. [команды сборки HHKB](../../keyboards/hhkb_pro/docs/ru/midi.md) и [схемы MIDI-слоёв](../../keyboards/hhkb_pro/docs/ru/midi.md#раскладка-и-управление).
 
 Для сборки прошивки понадобятся компилятор `ARM GCC` и инструмент `uv`.
 
@@ -113,10 +115,14 @@
 ### Основные параметры
 
 - `--keyboard [NAME]`/ `-b [NAME]` — Выбор клавиатуры. `NAME` соответствует названию подпапки в директории `keyboards`.
+- `--build-dir [PATH]` — Отдельный каталог сборки.
+- `--platform-dir [PATH]` — Каталог внешнего пакета платформы MCU.
 - `--probe [PROBE]` / `-p [PROBE]` — Выбор отладчика для прошивки `milandr`. По умолчанию используется `j-link`.
-- `--mcu [MCU]` — Выбор целевого микроконтроллера (`milandr`, `rp2040`, `rp2350`, `nrf52840`, `baikal`, `stm32l072`). По умолчанию используется контроллер, указанный в `config.h` клавиатуры (через `#define MCU <mcu>` или `#define DEFAULT_MCU <mcu>`); если он не задан, используется `milandr`. Переданный флаг `--mcu` всегда имеет наивысший приоритет и переопределяет дефолт.
+- `--mcu [MCU]` — Выбор целевого микроконтроллера (`milandr`, `rp2040`, `rp2350`, `nrf52840`, `baikal` или идентификатор внешней платформы). По умолчанию используется контроллер, указанный в `config.h` клавиатуры (через `#define MCU <mcu>` или `#define DEFAULT_MCU <mcu>`); если он не задан, используется `milandr`. Переданный флаг `--mcu` всегда имеет наивысший приоритет и переопределяет дефолт.
 - `--memory [SIZE]` — Выбор размера памяти для прошивки (например, `256KB`, `512KB`, `2MB`, `4MB`, `16MB`). Используется для плат с внешней флеш-памятью.
-- `--define [DEFS]`/`-d [DEFS]` Например `-d  LEFT, 6_COL_LAYOUT, KEEPER_KEYMAP`
+- `--define [DEFS]`/`-d [DEFS]` — Определить макросы при сборке (например, `-d LEFT, 6_COL_LAYOUT, KEEPER_KEYMAP`).
+- `-m, --modules [MODS]` — Подключить модули (пути, разделённые точкой с запятой).
+- `--nrf-port [PORT]` — Последовательный порт для прошивки `nrf52840` через USB (например, `/dev/tty.usbmodemXXX` или `auto`).
 - `--uf2` — Принудительно сгенерировать UF2-файл (примечание: `.bin` и `.uf2` генерируются автоматически при поддержке платформой).
 - `--dfu` — Принудительный выбор режима DFU при прошивке микроконтроллера Миландр (K1986BE92FI) через USB.
 - `--lang [LANG]` — Установить язык скрипта (`ru` или `en`).
@@ -153,7 +159,7 @@
   - **DFU-загрузчик (при передаче флага `--dfu`)**: [`dfu-util`](http://dfu-util.sourceforge.net/) — прошивка с бутлоадером [K1986BE92FI-dfu-bootloader](https://github.com/aroum/K1986BE92FI-dfu-bootloader).
     - macOS: `brew install dfu-util`
     - Linux: `sudo apt install dfu-util`
-- **Baikal (BE-U1000)**: автоматическое копирование `.uf2` на смонтированный диск `BAIKAL_LI` (с бутлоадером [baikal-uf2-bootloader](https://github.com/aroum/baikal-uf2-bootloader)).
+- **Baikal BE-U1000**: автоматическое копирование `.uf2` на смонтированный диск `BAIKAL_LI` (с бутлоадером [baikal-uf2-bootloader](https://github.com/aroum/baikal-uf2-bootloader)).
 
 ### 3. Прошивка через внешний отладчик (`-f`, `--flash`)
 
@@ -225,7 +231,7 @@
 ./build_all.sh -b pncateho --uf2 --mcu rp2040 -cf --memory 512KB
 ```
 
-### Baikal (BE-U1000)
+### Baikal BE-U1000
 
 **Чистая сборка с поддержкой USB 2.0 High Speed (480 Мбит/с, 8 кГц polling rate) и прошивка через USB (UF2):**
 
@@ -254,7 +260,13 @@ my-dmk-config/
 │   │   └── vial.json       # (Опционально)
 │   └── magneteno/
 │       ├── config.h
-│       └── matrix_magneteno.c
+│       └── modules/
+│           ├── matrix_magneteno/
+│           │   ├── module.cmake
+│           │   └── matrix_magneteno.c
+│           └── hall_calibration/
+│               ├── module.cmake
+│               └── hall_calibration.c
 └── modules/                # (Опционально) Пользовательские внешние модули
     └── custom_display/
         ├── module.cmake
@@ -294,7 +306,7 @@ jobs:
           - keyboard: magneteno
             mcu: rp2350
             side: ""
-            modules: "tests/modules/hall_calibration;tests/modules/sharp_memory_lcd"
+            modules: "keyboards/magneteno/modules/hall_calibration;tests/modules/sharp_memory_lcd"
 
     steps:
       - name: Checkout User Config Repo
@@ -424,7 +436,7 @@ uv sync
 - **Ночные и девелоперские сборки (Nightly / Dev):** Если сборка выполняется не из релизного тега, версия автоматически формируется из даты последнего коммита и его 7-значного короткого хэша: `YY.MM.DD-<хэш>` (например, `26.11.15-b8c21fe`).
 - **Переопределение версии:** Версию можно задать вручную через переменную окружения `DMK_FW_VERSION` или аргумент CMake:
   ```bash
-  cmake -B build -DKEYBOARD=hhkb -DDMK_FW_VERSION="26.11.15"
+  cmake -B build -DKEYBOARD=hhkb_pro -DDMK_FW_VERSION="26.11.15"
   ```
 - **Использование в прошивке:**
   1. В качестве USB Serial Number в сборках с VIA v3 (отображается в диспетчере устройств ОС и системных логах).

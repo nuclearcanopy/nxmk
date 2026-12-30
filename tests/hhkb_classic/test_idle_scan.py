@@ -5,8 +5,8 @@ import unittest
 from pathlib import Path
 from .hhkb_helpers import ROOT
 
-EC = ROOT / 'keyboards/hhkb/modules/ec'
-CFG = ROOT / 'keyboards/hhkb'
+EC = ROOT / 'keyboards/hhkb_pro/modules/ec'
+CFG = ROOT / 'keyboards/hhkb_pro'
 PERIODS = (20, 50, 100, 250, 500, 1000)
 
 
@@ -49,7 +49,7 @@ class IdleScanTest(unittest.TestCase):
     def test_matrix_wiring_is_gated_and_after_publish(self):
         src = (EC / 'matrix.c').read_text()
         self.assertIn('#if HHKB_IDLE_SLOW_SCAN\n#include "idle_scan.h"', src)
-        scan = src.index('hhkb_matrix_scan_raw(s_matrix_state)')
+        scan = src.index('hhkb_matrix_scan_raw(s_matrix_state, ')
         publish = src.index('published_state[row] = state;')
         idle = src.index('idle_scan_update(')
         self.assertLess(scan, publish)

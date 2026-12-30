@@ -4,6 +4,7 @@
 #include "pin_defs.h"
 
 #define DEFAULT_MCU stm32f072
+#define DMK_PLATFORM_DIR "modules/stm32"
 
 /* --- Keyboard Identity & Features --- */
 #ifndef VIAL
@@ -64,11 +65,11 @@
 #define CAPYBARA_ADC_PIN PA2       // ADC1 Channel 2
 
 // Discrete switch (Rotary encoder button)
-#define CAPYBARA_KNOB_SW PB3       // Row 4, Col 0, Active LOW with pull-up
+#define CAPYBARA_KNOB_SW PB3 // Row 4, Col 0, Active LOW with pull-up
 
 /* --- Rotary Encoder --- */
-#define ENCODER_PINS_A { PB4 }
-#define ENCODER_PINS_B { PB5 }
+#define ENCODER_PINS_A {PB4}
+#define ENCODER_PINS_B {PB5}
 #define ENCODER_RESOLUTION 2
 
 /* --- RGB: WS2812, 11 LEDs --- */

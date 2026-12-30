@@ -1,6 +1,6 @@
 """Derived default layers must reproduce the stored pair exactly.
 
-keyboards/hhkb/config.h stores layers 0 and 1 and derives the defaults for
+keyboards/hhkb_pro/config.h stores layers 0 and 1 and derives the defaults for
 layers 2 and 3 in keymap_default_key(): same keys, with the Fn key
 retargeted from MO(HHKB) to MO(HHKB_2) so the second pair is
 self-contained. This compiles the real config.h and checks every key of
@@ -74,8 +74,8 @@ class KeymapDefaultLayersTest(unittest.TestCase):
             flags = ['clang', '-std=c11', '-Wall', '-Wextra', '-Werror',
                      '-Wno-unused-function', '-fsanitize=address,undefined',
                      '-DNUM_KEYS=60', '-DDEFINE_KEYMAP=1',
-                     '-I', str(ROOT / 'keyboards/hhkb'),
-                     '-I', str(ROOT / 'platforms/stm32l072'),
+                     '-I', str(ROOT / 'keyboards/hhkb_pro'),
+                     '-I', str(ROOT / 'keyboards/hhkb_pro/modules/stm32'),
                      '-I', str(ROOT / 'dmk_core/include'),
                      '-I', str(ROOT / 'tests/mocks'),
                      '-I', str(ROOT / 'dmk_core/config')]

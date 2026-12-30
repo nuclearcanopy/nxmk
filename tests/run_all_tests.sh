@@ -113,23 +113,68 @@ for rx_pin in 1 2; do
     "${SCRIPT_DIR}/tests/test_split_pio"
 done
 rm -f "${SCRIPT_DIR}/tests/test_split_pio"
-for matrix_mode in direct row col; do
+for matrix_mode in direct direct-high row col; do
     if [[ "$matrix_mode" == direct ]]; then
         matrix_flags=(-DMATRIX_TYPE_DIRECT_PIN '-DDIRECT_PINS={0,1,2}')
+    elif [[ "$matrix_mode" == direct-high ]]; then
+        matrix_flags=(-DMATRIX_TYPE_DIRECT_PIN -DDIRECT_PINS_ACTIVE_HIGH '-DDIRECT_PINS={0,1,2}')
     elif [[ "$matrix_mode" == row ]]; then
         matrix_flags=(-DMATRIX_TYPE_ROW2COL -DMATRIX_ACTIVE_LOW '-DROW_PINS={3}' '-DCOL_PINS={0,1,2}')
     else
         matrix_flags=(-DTEST_COL2ROW -DMATRIX_TYPE_COL2ROW -DMATRIX_ACTIVE_LOW '-DROW_PINS={0,1}' '-DCOL_PINS={3}')
     fi
-    clang -Wall -Wextra -Wno-unused-function "${matrix_flags[@]}" \
-        -DNUM_ROWS_SPLIT=2 -DNUM_COLS_SPLIT=3 -I "${SCRIPT_DIR}/tests/split_mocks" \
-        -I "${SCRIPT_DIR}/tests/mocks" -I "${SCRIPT_DIR}/dmk_core/include" \
-        -I "${SCRIPT_DIR}/dmk_core/config" -I "${SCRIPT_DIR}/dmk_core/features" \
-        -I "${SCRIPT_DIR}/dmk_core/drivers" "${SCRIPT_DIR}/tests/test_split_direct_matrix.c" \
-        "${SCRIPT_DIR}/dmk_core/drivers/matrix.c" -o "${SCRIPT_DIR}/tests/test_split_matrix"
-    "${SCRIPT_DIR}/tests/test_split_matrix"
+    for scan_mode in poll irq; do
+        irq_flags=()
+        if [[ "$scan_mode" == irq ]]; then
+            irq_flags=(-DMATRIX_SCAN_IRQ -DMATRIX_SCAN_IRQ_DEBOUNCE_PRESS_MS=2 -DMATRIX_SCAN_IRQ_DEBOUNCE_RELEASE_MS=3)
+        fi
+        clang -Wall -Wextra -Wno-unused-function "${matrix_flags[@]}" ${irq_flags[@]+"${irq_flags[@]}"} \
+            -DNUM_ROWS_SPLIT=2 -DNUM_COLS_SPLIT=3 -I "${SCRIPT_DIR}/tests/split_mocks" \
+            -I "${SCRIPT_DIR}/tests/mocks" -I "${SCRIPT_DIR}/dmk_core/include" \
+            -I "${SCRIPT_DIR}/dmk_core/config" -I "${SCRIPT_DIR}/dmk_core/features" \
+            -I "${SCRIPT_DIR}/dmk_core/drivers" "${SCRIPT_DIR}/tests/test_split_direct_matrix.c" \
+            "${SCRIPT_DIR}/dmk_core/drivers/matrix.c" -o "${SCRIPT_DIR}/tests/test_split_matrix"
+        "${SCRIPT_DIR}/tests/test_split_matrix"
+    done
 done
 rm -f "${SCRIPT_DIR}/tests/test_split_matrix"
+peripheral_tests="$(mktemp -d)"
+trap 'rm -rf "$peripheral_tests"' EXIT
+peripheral_includes=(-I "${SCRIPT_DIR}/tests/split_mocks" -I "${SCRIPT_DIR}/tests/mocks"
+    -I "${SCRIPT_DIR}/dmk_core/include" -I "${SCRIPT_DIR}/dmk_core/drivers"
+    -I "${SCRIPT_DIR}/dmk_core/features")
+clang -Wall -Wextra -Werror "${peripheral_includes[@]}" -DMIDI_ENABLE \
+    "${SCRIPT_DIR}/tests/test_output_reports.c" "${SCRIPT_DIR}/dmk_core/features/gamepad.c" \
+    "${SCRIPT_DIR}/dmk_core/features/midi.c" -o "$peripheral_tests/output_reports"
+clang -Wall -Wextra -Werror "${peripheral_includes[@]}" -DMIDI_ENABLE -DDMK_MIDI_MATRIX_NOTE_HOLDS \
+    "${SCRIPT_DIR}/tests/test_output_reports.c" "${SCRIPT_DIR}/dmk_core/features/gamepad.c" \
+    "${SCRIPT_DIR}/dmk_core/features/midi.c" -o "$peripheral_tests/output_reports_matrix_midi"
+"$peripheral_tests/output_reports_matrix_midi"
+"$peripheral_tests/output_reports"
+for velocity_flag in "" -DANALOG_MIDI_FULL_VELOCITY_PM_PER_MS=100u; do
+    clang -Wall -Wextra -Werror "${peripheral_includes[@]}" -DMIDI_ENABLE ${velocity_flag:+"$velocity_flag"} \
+        -I "${SCRIPT_DIR}/modules/analog/analog_midi" "${SCRIPT_DIR}/tests/test_analog_midi_runtime.c" \
+        "${SCRIPT_DIR}/modules/analog/analog_midi/analog_midi_runtime.c" -o "$peripheral_tests/analog_midi"
+    "$peripheral_tests/analog_midi"
+done
+clang -Wall -Wextra -Werror "${peripheral_includes[@]}" -DconfigUSE_MUTEXES=1 -DPIEZO_PITCH_BEND \
+    -I "${SCRIPT_DIR}/modules/common/piezo" "${SCRIPT_DIR}/tests/test_piezo_pitch_bend.c" \
+    "${SCRIPT_DIR}/modules/common/piezo/piezo.c" -o "$peripheral_tests/piezo_pitch_bend"
+"$peripheral_tests/piezo_pitch_bend"
+clang -Wall -Wextra -Werror "${peripheral_includes[@]}" \
+    -I "${SCRIPT_DIR}/modules/common/layer_leds" "${SCRIPT_DIR}/tests/test_layer_leds.c" \
+    -o "$peripheral_tests/layer_leds"
+"$peripheral_tests/layer_leds"
+clang -Wall -Wextra -Werror -Wno-sign-compare "${peripheral_includes[@]}" \
+    '-DENCODER_PINS_A={0}' '-DENCODER_PINS_B={1}' -DconfigTICK_RATE_HZ=1000 \
+    "${SCRIPT_DIR}/tests/test_encoder.c" "${SCRIPT_DIR}/dmk_core/drivers/encoder.c" -o "$peripheral_tests/encoder"
+"$peripheral_tests/encoder"
+clang -Wall -Wextra -Werror -I "${SCRIPT_DIR}/tests/bus_mocks" "${peripheral_includes[@]}" \
+    -I "${SCRIPT_DIR}/platforms/raspberrypi" -DMCU_rp2040 "${SCRIPT_DIR}/tests/test_bus_hal.c" \
+    "${SCRIPT_DIR}/dmk_core/drivers/i2c.c" "${SCRIPT_DIR}/dmk_core/drivers/spi.c" \
+    "${SCRIPT_DIR}/platforms/raspberrypi/i2c_backend.c" "${SCRIPT_DIR}/platforms/raspberrypi/spi_backend.c" \
+    -o "$peripheral_tests/bus_hal"
+"$peripheral_tests/bus_hal"
 clang -Wall -Wextra -I "${SCRIPT_DIR}/tests/mocks" -I "${SCRIPT_DIR}/dmk_core/include" \
     -I "${SCRIPT_DIR}/dmk_core/config" -I "${SCRIPT_DIR}/dmk_core/drivers" -I "${SCRIPT_DIR}/dmk_core/features" \
     "${SCRIPT_DIR}/tests/test_features.c" "${SCRIPT_DIR}/dmk_core/features/oneshot.c" \
@@ -145,8 +190,21 @@ clang -Wall -Wextra -DVIAL -DMCU_stm32l072 -DconfigTICK_RATE_HZ=1000 \
 "${SCRIPT_DIR}/tests/test_combos"
 rm -f "${SCRIPT_DIR}/tests/test_combos"
 
-clang -Wall -Wextra -Wno-unused-variable -DVIAL -DHHKB_GRAVE_ESCAPE=1 -DMCU_stm32l072 -DconfigTICK_RATE_HZ=1000 \
-    -I "${SCRIPT_DIR}/keyboards/hhkb" -I "${SCRIPT_DIR}/platforms/stm32l072" \
+clang -Wall -Wextra -Wno-unused-variable -DVIAL -DTEST_WITH_GRAVE_ESCAPE -DDMK_GRAVE_ESCAPE=1 -DMCU_stm32l072 -DconfigTICK_RATE_HZ=1000 \
+    -I "${SCRIPT_DIR}/keyboards/hhkb_pro" -I "${SCRIPT_DIR}/keyboards/hhkb_pro/modules/stm32" \
+    -I "${SCRIPT_DIR}/keyboards/hhkb_pro/modules/ec" -I "${SCRIPT_DIR}/modules/analog/rapid_trigger" \
+    -I "${SCRIPT_DIR}/tests/mocks" -I "${SCRIPT_DIR}/dmk_core/include" \
+    -I "${SCRIPT_DIR}/dmk_core/config" -I "${SCRIPT_DIR}/dmk_core/features" \
+    -I "${SCRIPT_DIR}/dmk_core/drivers" -I "${SCRIPT_DIR}/dmk_core/core" \
+    "${SCRIPT_DIR}/tests/test_vial_keycodes.c" "${SCRIPT_DIR}/dmk_core/features/vial.c" \
+    -I "${SCRIPT_DIR}/modules/common/grave_escape" \
+    "${SCRIPT_DIR}/keyboards/hhkb_pro/modules/grave_escape/hhkb_grave_escape.c" \
+    -o "${SCRIPT_DIR}/tests/test_vial_keycodes"
+"${SCRIPT_DIR}/tests/test_vial_keycodes"
+rm -f "${SCRIPT_DIR}/tests/test_vial_keycodes"
+
+clang -Wall -Wextra -Wno-unused-variable -DVIAL -DMCU_stm32l072 -DconfigTICK_RATE_HZ=1000 \
+    -I "${SCRIPT_DIR}/keyboards/hhkb_pro" -I "${SCRIPT_DIR}/keyboards/hhkb_pro/modules/stm32" \
     -I "${SCRIPT_DIR}/tests/mocks" -I "${SCRIPT_DIR}/dmk_core/include" \
     -I "${SCRIPT_DIR}/dmk_core/config" -I "${SCRIPT_DIR}/dmk_core/features" \
     -I "${SCRIPT_DIR}/dmk_core/drivers" -I "${SCRIPT_DIR}/dmk_core/core" \
@@ -155,44 +213,56 @@ clang -Wall -Wextra -Wno-unused-variable -DVIAL -DHHKB_GRAVE_ESCAPE=1 -DMCU_stm3
 "${SCRIPT_DIR}/tests/test_vial_keycodes"
 rm -f "${SCRIPT_DIR}/tests/test_vial_keycodes"
 
-if [[ -f "${SCRIPT_DIR}/keyboards/hhkb/modules/ec/rapid_trigger.c" ]]; then
+clang -Wall -Wextra -Wno-unused-variable -DVIAL -DVIAL_SETTINGS -DconfigTICK_RATE_HZ=1000 \
+    -I "${SCRIPT_DIR}/tests/mocks" -I "${SCRIPT_DIR}/keyboards/kabarga" \
+    -I "${SCRIPT_DIR}/dmk_core/include" -I "${SCRIPT_DIR}/dmk_core/config" \
+    -I "${SCRIPT_DIR}/dmk_core/drivers" -I "${SCRIPT_DIR}/dmk_core/features" \
+    "${SCRIPT_DIR}/tests/test_vial_settings.c" "${SCRIPT_DIR}/dmk_core/features/vial.c" \
+    -o "${SCRIPT_DIR}/tests/test_vial_settings"
+"${SCRIPT_DIR}/tests/test_vial_settings"
+rm -f "${SCRIPT_DIR}/tests/test_vial_settings"
+
+if [[ -f "${SCRIPT_DIR}/modules/analog/rapid_trigger/rapid_trigger.c" ]]; then
     # HHKB Classic host-only algorithm and EEPROM guard tests
     HHKB_TEST_DIR="${SCRIPT_DIR}/tests/hhkb_classic"
-    HHKB_MODULES_DIR="${SCRIPT_DIR}/keyboards/hhkb/modules"
-    clang -std=c11 -Wall -Wextra -Werror -O2 -I "${HHKB_MODULES_DIR}/ec" -I "${SCRIPT_DIR}/dmk_core/include" \
-        "${HHKB_MODULES_DIR}/ec/rapid_trigger.c" "${HHKB_TEST_DIR}/test_rapid_trigger.c" \
+    HHKB_MODULES_DIR="${SCRIPT_DIR}/keyboards/hhkb_pro/modules"
+    clang -std=c11 -Wall -Wextra -Werror -O2 -I "${HHKB_MODULES_DIR}/ec" -I "${SCRIPT_DIR}/modules/analog/rapid_trigger" -I "${SCRIPT_DIR}/dmk_core/include" \
+        "${SCRIPT_DIR}/modules/analog/rapid_trigger/rapid_trigger.c" "${HHKB_TEST_DIR}/test_rapid_trigger.c" \
         -o "${HHKB_TEST_DIR}/test_rapid_trigger"
     "${HHKB_TEST_DIR}/test_rapid_trigger"
     rm -f "${HHKB_TEST_DIR}/test_rapid_trigger"
-    clang -std=c11 -Wall -Wextra -Werror -O2 -I "${HHKB_MODULES_DIR}/ec" -I "${SCRIPT_DIR}/dmk_core/include" \
-        "${HHKB_MODULES_DIR}/ec/rapid_trigger.c" "${HHKB_TEST_DIR}/test_rt_lockout.c" \
+    clang -std=c11 -Wall -Wextra -Werror -O2 -I "${HHKB_MODULES_DIR}/ec" -I "${SCRIPT_DIR}/modules/analog/rapid_trigger" -I "${SCRIPT_DIR}/dmk_core/include" \
+        "${SCRIPT_DIR}/modules/analog/rapid_trigger/rapid_trigger.c" "${HHKB_TEST_DIR}/test_rt_lockout.c" \
         -o "${HHKB_TEST_DIR}/test_rt_lockout"
     "${HHKB_TEST_DIR}/test_rt_lockout"
     rm -f "${HHKB_TEST_DIR}/test_rt_lockout"
-    clang -std=c11 -Wall -Wextra -Werror -O2 -DHHKB_RT_KEYMASK=1 -I "${HHKB_MODULES_DIR}/ec" -I "${SCRIPT_DIR}/dmk_core/include" \
-        "${HHKB_MODULES_DIR}/ec/rapid_trigger.c" "${HHKB_TEST_DIR}/test_rt_keymask.c" -o /tmp/dmk-rt-keymask
+    clang -std=c11 -Wall -Wextra -Werror -O2 -DHHKB_RT_KEYMASK=1 -I "${HHKB_MODULES_DIR}/ec" -I "${SCRIPT_DIR}/modules/analog/rapid_trigger" -I "${SCRIPT_DIR}/dmk_core/include" \
+        "${SCRIPT_DIR}/modules/analog/rapid_trigger/rapid_trigger.c" "${HHKB_TEST_DIR}/test_rt_keymask.c" -o /tmp/dmk-rt-keymask
     /tmp/dmk-rt-keymask
     clang -std=c11 -Wall -Wextra -Werror -O2 -DHHKB_RT_KEYMASK=1 \
-        -I "${HHKB_MODULES_DIR}/ec" -I "${SCRIPT_DIR}/dmk_core/include" \
-        "${HHKB_MODULES_DIR}/ec/rapid_trigger.c" "${HHKB_TEST_DIR}/test_scan_mask_transition_v2.c" \
+        -I "${HHKB_MODULES_DIR}/ec" -I "${SCRIPT_DIR}/modules/analog/rapid_trigger" -I "${SCRIPT_DIR}/dmk_core/include" \
+        "${SCRIPT_DIR}/modules/analog/rapid_trigger/rapid_trigger.c" "${HHKB_TEST_DIR}/test_scan_mask_transition_v2.c" \
         -o /tmp/dmk-scan-mask-transition
     /tmp/dmk-scan-mask-transition
     for mask in 0 1; do
         clang -std=c11 -Wall -Wextra -Werror -O2 -DHHKB_RT_KEYMASK="$mask" \
-            -I "${HHKB_TEST_DIR}/ec_settings_mocks" -I "${SCRIPT_DIR}/keyboards/hhkb" \
-            -I "${SCRIPT_DIR}/platforms/stm32l072" \
+            -I "${HHKB_TEST_DIR}/ec_settings_mocks" -I "${SCRIPT_DIR}/keyboards/hhkb_pro" \
+            -I "${HHKB_MODULES_DIR}/ec" -I "${SCRIPT_DIR}/modules/analog/rapid_trigger" \
+            -I "${SCRIPT_DIR}/modules/analog/calibration" -I "${SCRIPT_DIR}/modules/analog/deep_repeat" \
+            -I "${SCRIPT_DIR}/modules/common/socd" \
+            -I "${SCRIPT_DIR}/keyboards/hhkb_pro/modules/stm32" \
             -I "${SCRIPT_DIR}/dmk_core/include" "${HHKB_TEST_DIR}/test_ec_settings_rt_mask.c" \
             -o /tmp/dmk-ec-settings-rt-mask
         /tmp/dmk-ec-settings-rt-mask
     done
     for mode in 1 2; do
         clang -std=c11 -Wall -Wextra -Werror -O2 -DHHKB_RT_DEADBAND="$mode" -DHHKB_RT_KEYMASK=1 \
-            -I "${HHKB_MODULES_DIR}/ec" -I "${SCRIPT_DIR}/dmk_core/include" \
-            "${HHKB_MODULES_DIR}/ec/rapid_trigger.c" "${HHKB_TEST_DIR}/test_rt_noise.c" -o /tmp/dmk-rt-noise
+            -I "${HHKB_MODULES_DIR}/ec" -I "${SCRIPT_DIR}/modules/analog/rapid_trigger" -I "${SCRIPT_DIR}/dmk_core/include" \
+            "${SCRIPT_DIR}/modules/analog/rapid_trigger/rapid_trigger.c" "${HHKB_TEST_DIR}/test_rt_noise.c" -o /tmp/dmk-rt-noise
         /tmp/dmk-rt-noise
     done
-    clang -std=c11 -Wall -Wextra -Werror -O2 -I "${HHKB_MODULES_DIR}/ec" -I "${SCRIPT_DIR}/dmk_core/include" \
-        "${HHKB_MODULES_DIR}/ec/rapid_trigger.c" "${HHKB_TEST_DIR}/rapid_trigger_reference.c" \
+    clang -std=c11 -Wall -Wextra -Werror -O2 -I "${HHKB_MODULES_DIR}/ec" -I "${SCRIPT_DIR}/modules/analog/rapid_trigger" -I "${SCRIPT_DIR}/dmk_core/include" \
+        "${SCRIPT_DIR}/modules/analog/rapid_trigger/rapid_trigger.c" "${HHKB_TEST_DIR}/rapid_trigger_reference.c" \
         "${HHKB_TEST_DIR}/test_scan_processing.c" -o /tmp/dmk-scan-processing-test
     /tmp/dmk-scan-processing-test
     clang -std=c11 -Wall -Wextra -Werror -O2 -I "${SCRIPT_DIR}/tests/split_mocks" \
@@ -204,7 +274,7 @@ if [[ -f "${SCRIPT_DIR}/keyboards/hhkb/modules/ec/rapid_trigger.c" ]]; then
         "${HHKB_TEST_DIR}/test_settings_storage_guard.c" -o "${HHKB_TEST_DIR}/test_settings_storage_guard"
     "${HHKB_TEST_DIR}/test_settings_storage_guard"
     rm -f "${HHKB_TEST_DIR}/test_settings_storage_guard"
-    clang -std=c11 -Wall -Wextra -Werror -I "${HHKB_MODULES_DIR}/ec" \
+    clang -std=c11 -Wall -Wextra -Werror -I "${SCRIPT_DIR}/modules/analog/calibration" \
         "${HHKB_TEST_DIR}/test_cal_request.c" -o "${HHKB_TEST_DIR}/test_cal_request"
     "${HHKB_TEST_DIR}/test_cal_request"
     rm -f "${HHKB_TEST_DIR}/test_cal_request"
@@ -213,7 +283,7 @@ if [[ -f "${SCRIPT_DIR}/keyboards/hhkb/modules/ec/rapid_trigger.c" ]]; then
     "${HHKB_TEST_DIR}/test_sof_lock"
     rm -f "${HHKB_TEST_DIR}/test_sof_lock"
     clang -std=c11 -Wall -Wextra -Werror -O2 -DHHKB_STALL_DIAG=1 -I "${HHKB_TEST_DIR}/stall_diag_mocks" \
-        -I "${SCRIPT_DIR}/keyboards/hhkb" "${HHKB_TEST_DIR}/test_stall_diag.c" \
+        -I "${SCRIPT_DIR}/keyboards/hhkb_pro" "${HHKB_TEST_DIR}/test_stall_diag.c" \
         -o "${HHKB_TEST_DIR}/test_stall_diag"
     "${HHKB_TEST_DIR}/test_stall_diag"
     rm -f "${HHKB_TEST_DIR}/test_stall_diag"
@@ -232,10 +302,10 @@ else
     echo "HHKB Classic sources absent; skipping HHKB firmware tests."
 fi
 
-if [[ -f "${SCRIPT_DIR}/keyboards/le_capybara/modules/ec/cal_request.h" ]]; then
+if [[ -f "${SCRIPT_DIR}/modules/analog/calibration/cal_request.h" ]]; then
     # le_capybara cross-task calibration request slot
     CAPYBARA_TEST_DIR="${SCRIPT_DIR}/tests/le_capybara"
-    clang -std=c11 -Wall -Wextra -Werror -I "${SCRIPT_DIR}/keyboards/le_capybara/modules/ec" \
+    clang -std=c11 -Wall -Wextra -Werror -I "${SCRIPT_DIR}/modules/analog/calibration" \
         "${CAPYBARA_TEST_DIR}/test_cal_request.c" -o "${CAPYBARA_TEST_DIR}/test_cal_request"
     "${CAPYBARA_TEST_DIR}/test_cal_request"
     rm -f "${CAPYBARA_TEST_DIR}/test_cal_request"
@@ -247,7 +317,7 @@ uv run python3 -m unittest discover -s "${SCRIPT_DIR}/tests" -p "test_*.py"
 
 # 3. JavaScript Editor / Web Wizard Tests
 echo -e "\n${BOLD}[3/3] Running Web Wizard & Editor Tests (Node.js)...${NC}"
-node --test "${SCRIPT_DIR}/tests/test_editor.js"
+node --test "${SCRIPT_DIR}/tests/test_editor.js" "${SCRIPT_DIR}/tests/test_dia.js"
 
 # 4. Optional: Multi-Platform Build Matrix
 if [[ "$RUN_MATRIX" == true ]]; then

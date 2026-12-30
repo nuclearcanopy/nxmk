@@ -3,7 +3,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-KEYBOARD="hhkb"
+KEYBOARD="hhkb_pro"
 MCU="stm32l072"
 CLEAN=false
 DEFINE=""
@@ -30,7 +30,7 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         -c|--clean) CLEAN=true; shift ;;
         -b|--keyboard)
-            [[ "${2:-}" == hhkb ]] || { echo "nxmk only builds the hhkb keyboard" >&2; exit 1; }
+            [[ "${2:-}" == hhkb || "${2:-}" == hhkb_pro ]] || { echo "nxmk only builds the hhkb keyboard" >&2; exit 1; }
             shift 2 ;;
         -d|--define) DEFINE="${2:?--define needs a value}"; shift 2 ;;
         -m|--modules|--module) MODULES="${2:?--modules needs a value}"; shift 2 ;;
@@ -47,7 +47,7 @@ if [[ "$RT_SELECTION" == true ]]; then
     DEFINE="${DEFINE},HHKB_RT_KEYMASK=1"
 fi
 
-TARGET_NAME="nxmk_${KEYBOARD}_${MCU}"
+TARGET_NAME="nxmk_hhkb_${MCU}"
 
 if [[ "$CLEAN" == true ]]; then
     echo "=== Cleaning build directory ==="

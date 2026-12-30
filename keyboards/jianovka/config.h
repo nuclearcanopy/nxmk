@@ -11,14 +11,15 @@
 // Connection type: MATRIX_MH3SS2
 #define MATRIX_MH3SS2
 #define MH3SS2_ROW_PINS_PER_KEY 1
+#define MH3SS2_COLS_PER_ROW_BANK 7
+#define MATRIX_IO_DELAY_US 30
 
-// PB10 - power for sensor strip, B9, PB8, A7 - output from sensors
-
-// Pins for columns (14 cols) and rows (6 pins, paired 1a/1b, 2a/2b, 3a/3b)
+// Column outputs switch sensor power. Row inputs are grouped by half, left first.
 #if defined(MCU_milandr)
-#define COL_PINS {PA0, PB10, PA1, PA2, PA3, PA4, PA5, PA6, PB2, PA8, PA9, PB3, PB1, PB0}
-#define ROW_PINS {PB9, PB8, PA7, PB4, PB5, PB6}
+#define COL_PINS {PA0, PB10, PA1, PA2, PA3, PA4, PA5, PA6, PB2, PC0, PC1, PB3, PB1, PB0}
+#define ROW_PINS {PB9, PB8, PA7, PB4, PB5, PC2}
 #define LED_ACTIVITY_PIN PB7
+#define LAYER_LED_PINS {PD2, PD5, PD4, PD6}
 #else
 #define COL_PINS {GPIO0, GPIO1, GPIO2, GPIO3, GPIO4, GPIO5, GPIO6, GPIO7, GPIO8, GPIO9, GPIO10, GPIO11, GPIO12, GPIO13}
 #define ROW_PINS {GPIO14, GPIO15, GPIO16, GPIO17, GPIO18, GPIO19}
@@ -33,10 +34,10 @@
 // {ROW, COL} coordinate mapping (physically 6 cols per side + 3 thumb keys per side, 3 rows)
 // clang-format off
 #define LAYOUT { \
-    {0, 0},  {0, 1},  {0, 2},  {0, 3},  {0, 4},  {0, 5},  {0, 7},  {0, 8},  {0, 9},  {0, 10}, {0, 11}, {0, 12}, \
-    {1, 0},  {1, 1},  {1, 2},  {1, 3},  {1, 4},  {1, 5},  {1, 7},  {1, 8},  {1, 9},  {1, 10}, {1, 11}, {1, 12}, \
-    {2, 0},  {2, 1},  {2, 2},  {2, 3},  {2, 4},  {2, 5},  {2, 7},  {2, 8},  {2, 9},  {2, 10}, {2, 11}, {2, 12}, \
-                               {2, 6},  {1, 6},  {0, 6},  {0, 13}, {1, 13}, {2, 13} \
+    {0, 0},  {0, 1},  {0, 2},  {0, 3},  {0, 4},  {0, 5},  {0, 12}, {0, 11}, {0, 10}, {0, 9}, {0, 8}, {0, 7}, \
+    {1, 0},  {1, 1},  {1, 2},  {1, 3},  {1, 4},  {1, 5},  {1, 12}, {1, 11}, {1, 10}, {1, 9}, {1, 8}, {1, 7}, \
+    {2, 0},  {2, 1},  {2, 2},  {2, 3},  {2, 4},  {2, 5},  {2, 12}, {2, 11}, {2, 10}, {2, 9}, {2, 8}, {2, 7}, \
+                               {0, 6},  {1, 6},  {2, 6},  {2, 13}, {1, 13}, {0, 13} \
 }
 // clang-format on
 

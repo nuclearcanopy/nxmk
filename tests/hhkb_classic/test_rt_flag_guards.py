@@ -5,7 +5,7 @@ from .hhkb_helpers import ROOT
 
 class RTFlagsTest(unittest.TestCase):
     def test_invalid_combinations(self):
-        text = (ROOT / "keyboards/hhkb/config.h").read_text()
+        text = (ROOT / "keyboards/hhkb_pro/config.h").read_text()
         text = text[text.index("#ifndef HHKB_RT_KEYMASK"):
                     text.index("#ifndef HHKB_SCAN_DIAGNOSTICS")]
         cases = [

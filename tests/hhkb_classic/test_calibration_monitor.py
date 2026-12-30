@@ -7,8 +7,8 @@ from .hhkb_helpers import ROOT, function
 
 class CalibrationMonitorTest(unittest.TestCase):
     def test_deferred_monitor_and_calibration_schedule(self):
-        source=(ROOT/'keyboards/hhkb/modules/ec/ec_settings.c').read_text()
-        matrix=(ROOT/'keyboards/hhkb/modules/ec/matrix.c').read_text()
+        source=(ROOT/'keyboards/hhkb_pro/modules/ec/ec_settings.c').read_text()
+        matrix=(ROOT/'keyboards/hhkb_pro/modules/ec/matrix.c').read_text()
         code=r'''
 #include <assert.h>
 #include <stdbool.h>
@@ -30,7 +30,7 @@ class CalibrationMonitorTest(unittest.TestCase):
 #define CAL_UNSTABLE_LIMIT 3
 #define CAL_STATE_DONE 0xFFFFu
 #define TOPRE_TYPICAL_TRAVEL_COUNTS 2370U
-#define HHKB_CAL_BASE_MIN 20u
+#define CAL_BASE_REJECTED 0xFFFFu
 #define DEBUG_FLAG_CAL 8
 #define HHKB_SCAN_TIMER_TICKS_PER_US 4
 static unsigned depth,formatted;
@@ -98,7 +98,8 @@ int main(void){
  assert(calibrated_key_count()==NUM_KEYS);
  unsigned before=formatted;hhkb_cal_log_flush();assert(formatted==before);
  enabled=false;in_matrix=true;hhkb_cal_record_peak(0,0,2000);in_matrix=false;hhkb_cal_log_flush();assert(formatted==before);
- rate=3;update_scan_period();assert(s_scan_period_ticks==8000 && s_scan_divider==1 && s_scan_period_ms==2);
+ rate=3;s_scan_phase=1;update_scan_period();assert(s_scan_period_ticks==8000 && s_scan_divider==1 && s_scan_period_ms==2);
+ assert(s_scan_rate_applied==3 && s_scan_phase==0);
  rate=0;update_scan_period();assert(s_scan_period_ticks==40000 && s_scan_divider==2 && s_scan_period_ms==10);
  rate=4;s_calibration_mode=false;update_scan_period();assert(s_scan_period_ticks==4000 && s_scan_divider==1);
 }

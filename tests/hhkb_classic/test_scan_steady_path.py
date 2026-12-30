@@ -16,7 +16,7 @@ from .hhkb_helpers import ROOT, function
 
 class ScanSteadyPathTest(unittest.TestCase):
     def test_matches_general_processor(self):
-        source = (ROOT / 'keyboards/hhkb/modules/ec/classic_matrix.c').read_text()
+        source = (ROOT / 'keyboards/hhkb_pro/modules/ec/classic_matrix.c').read_text()
         fast = source[source.index('/* steady-fast-path-begin */') +
                       len('/* steady-fast-path-begin */'):
                       source.index('/* steady-fast-path-end */')]
@@ -53,6 +53,12 @@ static rt_key_t (*keys_active_p)[MATRIX_COLS][MATRIX_ROWS];
 static hhkb_scan_cache_t *cache_active_p;
 #define keys_active (*keys_active_p)
 #define cache_active (*cache_active_p)
+
+/* The steady path never runs with deep repeat active (repeat_press == 0). */
+static uint16_t repeat_press, repeat_release;
+static bool repeat_at_bottom;
+static uint16_t s_cal_peak[MATRIX_COLS][MATRIX_ROWS];
+static volatile uint8_t hhkb_repeat_depth[MATRIX_ROWS][MATRIX_COLS];
 
 PROCESSOR
 
@@ -159,9 +165,9 @@ int main(void) {
             subprocess.run(['clang', '-std=c11', '-Wall', '-Wextra', '-Werror', '-O2',
                             '-Wno-unused-function',
                             '-fsanitize=address,undefined',
-                            '-I', str(ROOT / 'keyboards/hhkb/modules/ec'),
+                            '-I', str(ROOT / 'modules/analog/rapid_trigger'), '-I', str(ROOT / 'keyboards/hhkb_pro/modules/ec'),
                             '-I', str(ROOT / 'dmk_core/include'),
-                            str(src), str(ROOT / 'keyboards/hhkb/modules/ec/rapid_trigger.c'),
+                            str(src), str(ROOT / 'modules/analog/rapid_trigger/rapid_trigger.c'),
                             '-o', str(exe)], check=True)
             out = subprocess.run([str(exe)], check=True, capture_output=True, text=True)
             self.assertIn('matched the general processor', out.stdout)

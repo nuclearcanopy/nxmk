@@ -8,12 +8,12 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
-const WIZARD_HTML_PATH = path.join(ROOT_DIR, 'editor', 'wizard.html');
-const CODEGEN_JS_PATH = path.join(ROOT_DIR, 'editor', 'js', 'codegen.js');
-const KEYCODES_JS_PATH = path.join(ROOT_DIR, 'editor', 'js', 'keycodes.js');
-const PRESETS_JS_PATH = path.join(ROOT_DIR, 'editor', 'js', 'presets.js');
-const I18N_JS_PATH = path.join(ROOT_DIR, 'editor', 'js', 'i18n.js');
-const CONFIG_PARSER_JS_PATH = path.join(ROOT_DIR, 'editor', 'js', 'config_parser.js');
+const WIZARD_HTML_PATH = path.join(ROOT_DIR, 'tools', 'web', 'wizard', 'index.html');
+const CODEGEN_JS_PATH = path.join(ROOT_DIR, 'tools', 'web', 'wizard', 'js', 'codegen.js');
+const KEYCODES_JS_PATH = path.join(ROOT_DIR, 'tools', 'web', 'common', 'keycodes.js');
+const PRESETS_JS_PATH = path.join(ROOT_DIR, 'tools', 'web', 'wizard', 'js', 'presets.js');
+const I18N_JS_PATH = path.join(ROOT_DIR, 'tools', 'web', 'wizard', 'js', 'i18n.js');
+const CONFIG_PARSER_JS_PATH = path.join(ROOT_DIR, 'tools', 'web', 'wizard', 'js', 'config_parser.js');
 
 function createSandbox() {
     const domStore = new Map();
@@ -98,6 +98,7 @@ function createSandbox() {
     };
 
     const documentMock = {
+        documentElement: {lang: "en"},
         getElementById(id) { return getElement(id); },
         createElement(tag) {
             const el = getElement(`elem_${tag}_${Math.random()}`);
@@ -209,7 +210,7 @@ function createSandbox() {
     runFile(PRESETS_JS_PATH);
     runFile(CONFIG_PARSER_JS_PATH);
 
-    const WIZARD_APP_JS_PATH = path.join(ROOT_DIR, 'editor', 'js', 'wizard_app.js');
+    const WIZARD_APP_JS_PATH = path.join(ROOT_DIR, 'tools', 'web', 'wizard', 'js', 'wizard_app.js');
     let wizardScriptContent = '';
     if (fs.existsSync(WIZARD_APP_JS_PATH)) {
         wizardScriptContent = fs.readFileSync(WIZARD_APP_JS_PATH, 'utf8');
@@ -258,10 +259,11 @@ test('i18n Dictionary Integrity & Language Switching', () => {
         assert.ok(en[k] && en[k].length > 0, `EN key "${k}" must not be empty`);
     });
 
-    sandbox.toggleLanguage();
     assert.strictEqual(sandbox.currentLanguage, 'en');
     sandbox.toggleLanguage();
     assert.strictEqual(sandbox.currentLanguage, 'ru');
+    sandbox.toggleLanguage();
+    assert.strictEqual(sandbox.currentLanguage, 'en');
 });
 
 test('Keycodes & Symbol Search Resolution', () => {
@@ -291,6 +293,9 @@ test('Keycodes & Symbol Search Resolution', () => {
     assert.strictEqual(resolve('Tab'), 'K_TAB');
 
     assert.strictEqual(resolve('K_A'), 'K_A');
+    assert.strictEqual(resolve('ms_up'), 'MS_UP');
+    assert.strictEqual(resolve('K_MS_BTN5'), 'MS_BTN5');
+    assert.strictEqual(resolve('MS_WH_RIGHT'), 'MS_WH_RIGHT');
     assert.strictEqual(resolve('0xCAFE'), '0XCAFE');
     assert.strictEqual(resolve('TO(1)'), 'TO(1)');
     assert.strictEqual(resolve('mo(2)'), 'MO(2)');
@@ -691,7 +696,8 @@ test('Codegen: Chords / Key Combinations in C Code', () => {
             actionName: 'do_copy',
             desc: 'Copy to clipboard',
             keys: '0, 0; 0, 1'
-        }
+        },
+        { action: 'MS_BTN1', keys: '0, 0; 0, 1' }
     ];
 
     sandbox.generateConfigCode();
@@ -699,6 +705,7 @@ test('Codegen: Chords / Key Combinations in C Code', () => {
     assert.ok(configH.includes('my_chords[]'));
     assert.ok(configH.includes('CHORDS_COUNT'));
     assert.ok(configH.includes('K(0, 0, 0)') && configH.includes('K(0, 1, 0)'));
+    assert.ok(configH.includes('action_exec(MS_BTN1);'));
 });
 
 test('Codegen: Rotary Encoders & RGB Lighting', () => {
@@ -886,6 +893,7 @@ test('Split Pin Configuration & MCU Full-Duplex vs Half-Duplex', () => {
     assert.ok(configH.includes('#define SPLIT_TX_PIN PF0'));
 
     // Hardware UART validation checks
+    sandbox.toggleLanguage();
     sandbox.setMcu('milandr');
     sandbox.document.getElementById('splitUartMode').value = 'hardware';
     sandbox.document.getElementById('splitTxPin').value = 'PF5'; // Invalid
@@ -1477,3 +1485,19 @@ test('Codegen: Hold-Tap Keycodes in Keymap', () => {
 
 
 
+
+test('Encoder pin values stay out of the row markup', () => {
+    const sandbox = createSandbox();
+    const document = sandbox.document;
+    const pinA = document.getElementById('enc_0_pinA');
+    const pinB = document.getElementById('enc_0_pinB');
+    pinA.value = 'GPIO2"';
+    pinB.value = 'GPIO3';
+
+    sandbox.updateEncoderInputs();
+
+    const [row] = document.getElementById('encoderPinList').children;
+    assert.doesNotMatch(row.innerHTML, /\bvalue=/);
+    assert.equal(pinA.value, 'GPIO2"');
+    assert.equal(pinB.value, 'GPIO3');
+});

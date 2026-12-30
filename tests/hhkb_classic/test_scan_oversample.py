@@ -8,7 +8,7 @@ from .hhkb_helpers import ROOT
 
 class OversampleTest(unittest.TestCase):
     def test_sampling_guards_and_rounding(self):
-        source = (ROOT / "keyboards/hhkb/modules/ec/classic_matrix.c").read_text()
+        source = (ROOT / "keyboards/hhkb_pro/modules/ec/classic_matrix.c").read_text()
         start = source.index("#if HHKB_RT_OVERSAMPLE == 2")
         end = source.index("#endif", start) + len("#endif")
         block = source[start:end].replace("&snapshot.mask", "&rt_mask")
@@ -63,6 +63,6 @@ int main(void) {
             c.write_text(harness)
             exe = Path(tmp) / "test"
             subprocess.run(["clang", "-std=c11", "-Wall", "-Wextra", "-Werror",
-                            "-I", str(ROOT / "keyboards/hhkb/modules/ec"),
+                            "-I", str(ROOT / 'modules/analog/rapid_trigger'), "-I", str(ROOT / "keyboards/hhkb_pro/modules/ec"),
                             str(c), "-o", str(exe)], check=True)
             subprocess.run([str(exe)], check=True)

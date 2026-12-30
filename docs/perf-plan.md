@@ -13,12 +13,12 @@ Verification builds go in /tmp/nxmk-impl*; never touch build/hhkb-script
 ## Phase A: bug fixes + free CPU wins (no size/flag changes)
 
 - [x] A1. Route VIA id 65 ("Bottom dead zone") past the `id > 29` reject in
-      `keyboards/hhkb/modules/via_settings/hhkb_via_controls.c:79`
+      `keyboards/hhkb_pro/modules/via_settings/hhkb_via_controls.c:79`
       (handlers exist in ec_settings.c:740/760). Verify: host tests; add or
       extend a test if the suite covers via_controls dispatch.
 - [x] A2. Remove the soft divide from the TIM2 ISR: precompute the frame
       count when the scan period changes (`update_scan_period`,
-      keyboards/hhkb/modules/ec/matrix.c:57) instead of
+      keyboards/hhkb_pro/modules/ec/matrix.c:57) instead of
       `(nominal + 2000U) / 4000U` in `sof_lock_step` (sof_lock.c:85).
       Verify: host tests (scan_pipeline/sof tests), disasm shows no
       __aeabi_uidiv in TIM2 path.
@@ -52,7 +52,7 @@ Verification builds go in /tmp/nxmk-impl*; never touch build/hhkb-script
       (vial.c:172-196, 263-290). Mapping preserved verbatim; verify via
       host test covering to/from_via_keycode round-trip (add if missing).
 - [x] C2. Keymap layers 2/3 derived at init instead of stored
-      (keyboards/hhkb/config.h:225-250, vial_storage_init_default).
+      (keyboards/hhkb_pro/config.h:225-250, vial_storage_init_default).
       FIRST check whether layers really differ only by the MO target
       (agents disagreed: "byte-identical" vs "except MO"); if the diff is
       messy, skip with a note. keymap_layers must stay 4.
@@ -60,12 +60,12 @@ Verification builds go in /tmp/nxmk-impl*; never touch build/hhkb-script
       MCU_stm32l072 (FreeRTOSConfig.h:98-99). Verify: no mutex symbol in
       ELF before (confirm) and link success after.
 - [x] C4. `CFG_TUD_ENDPPOINT_MAX 6`, `CFG_TUD_TASK_QUEUE_SZ 8`
-      (platforms/stm32l072/include/tusb_config.h). Verify: build + gates.
+      (keyboards/hhkb_pro/modules/stm32/include/tusb_config.h). Verify: build + gates.
 - [x] C5. `#define NO_RGB` for the HHKB build; guard the vial rgblight
       channel blocks (vial.c:1060-1146) and confirm the keyboard.c RGB
       branch (keyboard.c:142-158) compiles out, removing the spurious
       vial_eeprom_save on RGB keycodes. Verify: host tests + size.
-- [x] C6. KEPT, not removed: ids 20/21/22 are used by tools/hhkb/hhkb_via.py
+- [x] C6. KEPT, not removed: ids 20/21/22 are used by keyboards/hhkb_pro/tools/hhkb_via.py
       (ID_KEY/RAW/TRAVEL) and id 12 is covered by
       test_dmk_fmt_and_via_controls; they are not dead.
 - [x] C7. SKIPPED with reason: vPortUpdateSysTickClock is already dropped by

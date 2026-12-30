@@ -1,5 +1,6 @@
 """Exercise the production debounce with a task deferred at the critical section."""
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import unittest
@@ -11,8 +12,10 @@ class StorageDebounceTest(unittest.TestCase):
         source = (ROOT / "dmk_core/features/vial.c").read_text()
         save = function(source, "void vial_eeprom_save(void)")
         task = function(source, "void vial_eeprom_task(void)")
-        task = task.replace("if (save) s_eeprom_dirty = false;",
-                            "if (save) { deferred = true; s_eeprom_dirty = false; }")
+        # Only inject the competing task during the first clear.
+        task, injected = re.subn(r"if \(save\)\s+s_eeprom_dirty = false;",
+                                 "if (save) { if (!saves) deferred = true; s_eeprom_dirty = false; }", task)
+        self.assertEqual(injected, 1)
         code = r'''
 #include <assert.h>
 #include <stdbool.h>
@@ -32,7 +35,7 @@ static void leave(void) {
 #define taskEXIT_CRITICAL() leave()
 static void vial_keyboard_eeprom_task(void) {}
 static void vial_platform_storage_poll(void) {}
-static void vial_eeprom_save_now(void) { ++saves; }
+static void vial_platform_storage_save_now(void) { ++saves; }
 ''' + save + task + r'''
 int main(void) {
     ticks=1; vial_eeprom_save(); ticks=20; vial_eeprom_task();
@@ -41,9 +44,6 @@ int main(void) {
     ticks=35; vial_eeprom_task(); assert(saves==2);
 }
 '''
-        # Only inject the competing task during the first clear.
-        code = code.replace("deferred = true; s_eeprom_dirty = false;",
-                            "if (!saves) deferred = true; s_eeprom_dirty = false;")
         with tempfile.TemporaryDirectory() as tmp:
             src = Path(tmp) / "debounce.c"
             exe = Path(tmp) / "debounce"

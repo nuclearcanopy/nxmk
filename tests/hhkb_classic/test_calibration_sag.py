@@ -25,6 +25,7 @@ PREAMBLE = r'''
 #define CAL_SPREAD_MAX 64
 #define CAL_UNSTABLE_LIMIT 3
 #define CAL_STATE_DONE 0xFFFFu
+#define CAL_BASE_REJECTED 0xFFFFu
 #define TOPRE_TYPICAL_TRAVEL_COUNTS 2370U
 #define HHKB_CAL_BASE_MIN 20u
 #define DEBUG_FLAG_CAL 8
@@ -63,7 +64,7 @@ static void touch_capture_state(void){
 
 class CalibrationSagTest(unittest.TestCase):
     def build(self, main_body):
-        source = (ROOT / 'keyboards/hhkb/modules/ec/ec_settings.c').read_text()
+        source = (ROOT / 'keyboards/hhkb_pro/modules/ec/ec_settings.c').read_text()
         code = (PREAMBLE
                 + function(source, 'void hhkb_calibration_start(')
                 + function(source, 'void hhkb_calibration_finish(')
@@ -80,7 +81,7 @@ class CalibrationSagTest(unittest.TestCase):
             c.write_text(code)
             exe = Path(tmp) / 'sag'
             subprocess.run(['cc', '-std=gnu11', '-Wall', '-Wextra', '-Werror', '-Wno-unused-function',
-                            '-I', str(ROOT / 'keyboards/hhkb/modules/ec'), str(c), '-lm', '-o', str(exe)],
+                            '-I', str(ROOT / 'modules/analog/rapid_trigger'), '-I', str(ROOT / 'keyboards/hhkb_pro/modules/ec'), str(c), '-lm', '-o', str(exe)],
                            check=True)
             run = subprocess.run([str(exe)], capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
@@ -143,7 +144,7 @@ int main(void){
  }
  assert(!hhkb_cal_is_capturing_baseline());
  assert(s_cal_unstable);              // flagged "Cal: unstable"
- assert(s_capture_base[0][0]==0);     // no usable baseline for the drifting key
+ assert(s_capture_base[0][0]==CAL_BASE_REJECTED);     // no usable baseline for the drifting key
  hhkb_cal_record_peak(1,0,2500);
  hhkb_cal_record_peak(1,0,SETTLED);
  hhkb_cal_record_peak(0,0,2500);      // must not resurrect the rejected key
@@ -191,7 +192,7 @@ int main(void){
         self.run_program(code)
 
     def test_loader_self_heals_saved_sag(self):
-        source = (ROOT / 'keyboards/hhkb/modules/ec/ec_settings.c').read_text()
+        source = (ROOT / 'keyboards/hhkb_pro/modules/ec/ec_settings.c').read_text()
         code = r'''
 #include <assert.h>
 #include <stdbool.h>

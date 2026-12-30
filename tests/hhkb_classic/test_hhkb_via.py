@@ -1,4 +1,4 @@
-"""Offline tests for tools/hhkb/hhkb_via.py: framing, selection, console lines.
+"""Offline tests for keyboards/hhkb_pro/tools/hhkb_via.py: framing, selection, console lines.
 
 Runs with no keyboard and no hidapi package attached.
 """
@@ -7,7 +7,7 @@ import types
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools/hhkb'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'keyboards/hhkb_pro/tools'))
 import hhkb_via
 from .hhkb_fake_hid import (
     FakeHandle,

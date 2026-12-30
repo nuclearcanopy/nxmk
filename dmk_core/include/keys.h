@@ -590,38 +590,56 @@
 #define HID_KEY_MOUSE_ACCEL1 0xFE
 #define HID_KEY_MOUSE_ACCEL2 0xFF
 
-#define K_MS_UP HID_KEY_MOUSE_UP
-#define K_MS_U HID_KEY_MOUSE_UP
-#define K_MS_DOWN HID_KEY_MOUSE_DOWN
-#define K_MS_D HID_KEY_MOUSE_DOWN
-#define K_MS_LEFT HID_KEY_MOUSE_LEFT
-#define K_MS_L HID_KEY_MOUSE_LEFT
-#define K_MS_RIGHT HID_KEY_MOUSE_RIGHT
-#define K_MS_R HID_KEY_MOUSE_RIGHT
-#define K_MS_BTN1 HID_KEY_MOUSE_BTN1
-#define K_BTN1 HID_KEY_MOUSE_BTN1
-#define K_MS_BTN2 HID_KEY_MOUSE_BTN2
-#define K_BTN2 HID_KEY_MOUSE_BTN2
-#define K_MS_BTN3 HID_KEY_MOUSE_BTN3
-#define K_BTN3 HID_KEY_MOUSE_BTN3
-#define K_MS_BTN4 HID_KEY_MOUSE_BTN4
-#define K_BTN4 HID_KEY_MOUSE_BTN4
-#define K_MS_BTN5 HID_KEY_MOUSE_BTN5
-#define K_BTN5 HID_KEY_MOUSE_BTN5
-#define K_MS_WH_UP HID_KEY_MOUSE_WH_UP
-#define K_WH_U HID_KEY_MOUSE_WH_UP
-#define K_MS_WH_DOWN HID_KEY_MOUSE_WH_DOWN
-#define K_WH_D HID_KEY_MOUSE_WH_DOWN
-#define K_MS_WH_LEFT HID_KEY_MOUSE_WH_LEFT
-#define K_WH_L HID_KEY_MOUSE_WH_LEFT
-#define K_MS_WH_RIGHT HID_KEY_MOUSE_WH_RIGHT
-#define K_WH_R HID_KEY_MOUSE_WH_RIGHT
-#define K_MS_ACCEL0 HID_KEY_MOUSE_ACCEL0
-#define K_ACL0 HID_KEY_MOUSE_ACCEL0
-#define K_MS_ACCEL1 HID_KEY_MOUSE_ACCEL1
-#define K_ACL1 HID_KEY_MOUSE_ACCEL1
-#define K_MS_ACCEL2 HID_KEY_MOUSE_ACCEL2
-#define K_ACL2 HID_KEY_MOUSE_ACCEL2
+#define MS_UP HID_KEY_MOUSE_UP
+#define MS_DOWN HID_KEY_MOUSE_DOWN
+#define MS_LEFT HID_KEY_MOUSE_LEFT
+#define MS_RIGHT HID_KEY_MOUSE_RIGHT
+#define MS_BTN1 HID_KEY_MOUSE_BTN1
+#define MS_BTN2 HID_KEY_MOUSE_BTN2
+#define MS_BTN3 HID_KEY_MOUSE_BTN3
+#define MS_BTN4 HID_KEY_MOUSE_BTN4
+#define MS_BTN5 HID_KEY_MOUSE_BTN5
+#define MS_WH_UP HID_KEY_MOUSE_WH_UP
+#define MS_WH_DOWN HID_KEY_MOUSE_WH_DOWN
+#define MS_WH_LEFT HID_KEY_MOUSE_WH_LEFT
+#define MS_WH_RIGHT HID_KEY_MOUSE_WH_RIGHT
+#define MS_ACCEL0 HID_KEY_MOUSE_ACCEL0
+#define MS_ACCEL1 HID_KEY_MOUSE_ACCEL1
+#define MS_ACCEL2 HID_KEY_MOUSE_ACCEL2
+
+// Legacy Mouse Keys aliases for existing keymaps.
+#define K_MS_UP MS_UP
+#define K_MS_U MS_UP
+#define K_MS_DOWN MS_DOWN
+#define K_MS_D MS_DOWN
+#define K_MS_LEFT MS_LEFT
+#define K_MS_L MS_LEFT
+#define K_MS_RIGHT MS_RIGHT
+#define K_MS_R MS_RIGHT
+#define K_MS_BTN1 MS_BTN1
+#define K_BTN1 MS_BTN1
+#define K_MS_BTN2 MS_BTN2
+#define K_BTN2 MS_BTN2
+#define K_MS_BTN3 MS_BTN3
+#define K_BTN3 MS_BTN3
+#define K_MS_BTN4 MS_BTN4
+#define K_BTN4 MS_BTN4
+#define K_MS_BTN5 MS_BTN5
+#define K_BTN5 MS_BTN5
+#define K_MS_WH_UP MS_WH_UP
+#define K_WH_U MS_WH_UP
+#define K_MS_WH_DOWN MS_WH_DOWN
+#define K_WH_D MS_WH_DOWN
+#define K_MS_WH_LEFT MS_WH_LEFT
+#define K_WH_L MS_WH_LEFT
+#define K_MS_WH_RIGHT MS_WH_RIGHT
+#define K_WH_R MS_WH_RIGHT
+#define K_MS_ACCEL0 MS_ACCEL0
+#define K_ACL0 MS_ACCEL0
+#define K_MS_ACCEL1 MS_ACCEL1
+#define K_ACL1 MS_ACCEL1
+#define K_MS_ACCEL2 MS_ACCEL2
+#define K_ACL2 MS_ACCEL2
 
 // Fn Keys Aliases (Momentary Layer Switches)
 #define K_FN0 MO(0)
@@ -710,6 +728,8 @@ typedef struct {
 #define DMK_HT_LEGACY 0x04000000u
 #define DMK_HT_MOD_LEGACY 0x40000000u // Read-only compatibility with early dev Mod-Tap records
 #define DMK_HT 0x80000000u
+#define DMK_TO 0x0C000000
+#define DMK_DF 0x0D000000
 #define DMK_TG 0x08000000
 #define DMK_MO 0x10000000
 
@@ -717,16 +737,18 @@ typedef struct {
 #define MK(mod_mask, kc) (DMK_MK | ((mod_mask) << 8) | (kc))
 // Unified hold/tap actions: HID key, explicit MO/TG layer, or MK(mask, K_NULL).
 // Two action-kind fields distinguish low HID usages from layer/modifier numbers.
-#define DMK_HT_ACTION_KIND(a) \
-    ((((a) & 0xFF000000u) == DMK_MO || (((uint32_t)(a) - L_0) <= 15u) || \
-      ((a) & 0xFF000000u) == DMK_TG) ? 1u : (((a) & 0xFF000000u) == DMK_MK ? 2u : 0u))
-#define DMK_HT_ACTION_VALUE(a) \
-    (((a) & 0xFF000000u) == DMK_MK ? (((a) >> 8) & 0xFFu) : \
-     (((a) & 0xFF000000u) == DMK_TG ? (0x10u | ((a) & 0xFu)) : \
-      (((uint32_t)(a) - L_0) <= 15u ? (uint32_t)(a) - L_0 : ((a) & 0xFFu))))
-#define DMK_HT_ACTION_VALID(a) \
-    ((uint32_t)(a) <= 0xFFu || (((a) & 0xFFFFFF00u) == DMK_HT_KEY_ACTION) || (((uint32_t)(a) - L_0) <= 15u) || \
-     ((((a) & 0xFF000000u) == DMK_MO || ((a) & 0xFF000000u) == DMK_TG) && ((a) & 0xFFFFFFu) < 16u) || \
+#define DMK_HT_ACTION_KIND(a)                                                                                          \
+    ((((a) & 0xFF000000u) == DMK_MO || (((uint32_t)(a) - L_0) <= 15u) || ((a) & 0xFF000000u) == DMK_TG)                \
+         ? 1u                                                                                                          \
+         : (((a) & 0xFF000000u) == DMK_MK ? 2u : 0u))
+#define DMK_HT_ACTION_VALUE(a)                                                                                         \
+    (((a) & 0xFF000000u) == DMK_MK                                                                                     \
+         ? (((a) >> 8) & 0xFFu)                                                                                        \
+         : (((a) & 0xFF000000u) == DMK_TG ? (0x10u | ((a) & 0xFu))                                                     \
+                                          : (((uint32_t)(a) - L_0) <= 15u ? (uint32_t)(a) - L_0 : ((a) & 0xFFu))))
+#define DMK_HT_ACTION_VALID(a)                                                                                         \
+    ((uint32_t)(a) <= 0xFFu || (((a) & 0xFFFFFF00u) == DMK_HT_KEY_ACTION) || (((uint32_t)(a) - L_0) <= 15u) ||         \
+     ((((a) & 0xFF000000u) == DMK_MO || ((a) & 0xFF000000u) == DMK_TG) && ((a) & 0xFFFFFFu) < 16u) ||                  \
      (((a) & 0xFF000000u) == DMK_MK && ((a) & 0xFFu) == K_NULL))
 // Keep source spelling before C macro expansion: K_A is a key, while an
 // untyped 4 / FN enum retains the historical layer/modifier interpretation.
@@ -734,36 +756,39 @@ typedef struct {
 #ifndef KEY
 #define KEY(kc) (DMK_HT_KEY_ACTION | (uint32_t)(kc))
 #endif
-#define DMK_HT_UNPAREN(s) \
-    ((__builtin_strncmp((s), "(", 1) == 0 || __builtin_strncmp((s), " ", 1) == 0) ? (s) + 1 : (s))
+#define DMK_HT_UNPAREN(s) ((__builtin_strncmp((s), "(", 1) == 0 || __builtin_strncmp((s), " ", 1) == 0) ? (s) + 1 : (s))
 #define DMK_HT_SPELLING(s) DMK_HT_UNPAREN(DMK_HT_UNPAREN(s))
-#define DMK_HT_IS_KEY_SPELLING(s) \
-    (__builtin_strncmp(DMK_HT_SPELLING(s), "K_", 2) == 0 || \
-     __builtin_strncmp(DMK_HT_SPELLING(s), "HID_KEY_", 8) == 0 || \
-     __builtin_strncmp(DMK_HT_SPELLING(s), "KEY(", 4) == 0 || \
-     __builtin_strncmp(DMK_HT_SPELLING(s), "KEY (", 5) == 0)
+#define DMK_HT_IS_KEY_SPELLING(s)                                                                                      \
+    (__builtin_strncmp(DMK_HT_SPELLING(s), "K_", 2) == 0 ||                                                            \
+     __builtin_strncmp(DMK_HT_SPELLING(s), "HID_KEY_", 8) == 0 ||                                                      \
+     __builtin_strncmp(DMK_HT_SPELLING(s), "KEY(", 4) == 0 || __builtin_strncmp(DMK_HT_SPELLING(s), "KEY (", 5) == 0)
 #define DMK_HT_IS_MASK_SPELLING(s) (__builtin_strncmp(DMK_HT_SPELLING(s), "MOD_", 4) == 0)
-#define DMK_HT_LEGACY_HOLD(h) \
-    ((uint32_t)(h) < 16u ? (uint32_t)MO(h) : \
-     ((uint32_t)(h) <= 0xFFu && !((uint32_t)(h) >= 0xE0u && (uint32_t)(h) <= 0xE7u) ? (uint32_t)MK((uint8_t)(h), K_NULL) : (uint32_t)(h)))
-#define DMK_HT_PACK(hold, tap) \
-    ((DMK_HT_ACTION_VALID(hold) && DMK_HT_ACTION_VALID(tap)) ? \
-     (DMK_HT | (DMK_HT_ACTION_KIND(hold) << 26) | (DMK_HT_ACTION_KIND(tap) << 24) | \
-      (DMK_HT_ACTION_VALUE(hold) << 8) | DMK_HT_ACTION_VALUE(tap)) : K_NULL)
-#define DMK_HT_FROM_SOURCE(hold, spelling, tap) \
-    (DMK_HT_IS_MASK_SPELLING(spelling) ? DMK_HT_PACK(MK((uint8_t)(hold), K_NULL), tap) : \
-     (DMK_HT_IS_KEY_SPELLING(spelling) ? DMK_HT_PACK(hold, tap) : DMK_HT_PACK(DMK_HT_LEGACY_HOLD(hold), tap)))
+#define DMK_HT_LEGACY_HOLD(h)                                                                                          \
+    ((uint32_t)(h) < 16u ? (uint32_t)MO(h)                                                                             \
+                         : ((uint32_t)(h) <= 0xFFu && !((uint32_t)(h) >= 0xE0u && (uint32_t)(h) <= 0xE7u)              \
+                                ? (uint32_t)MK((uint8_t)(h), K_NULL)                                                   \
+                                : (uint32_t)(h)))
+#define DMK_HT_PACK(hold, tap)                                                                                         \
+    ((DMK_HT_ACTION_VALID(hold) && DMK_HT_ACTION_VALID(tap))                                                           \
+         ? (DMK_HT | (DMK_HT_ACTION_KIND(hold) << 26) | (DMK_HT_ACTION_KIND(tap) << 24) |                              \
+            (DMK_HT_ACTION_VALUE(hold) << 8) | DMK_HT_ACTION_VALUE(tap))                                               \
+         : K_NULL)
+#define DMK_HT_FROM_SOURCE(hold, spelling, tap)                                                                        \
+    (DMK_HT_IS_MASK_SPELLING(spelling)                                                                                 \
+         ? DMK_HT_PACK(MK((uint8_t)(hold), K_NULL), tap)                                                               \
+         : (DMK_HT_IS_KEY_SPELLING(spelling) ? DMK_HT_PACK(hold, tap) : DMK_HT_PACK(DMK_HT_LEGACY_HOLD(hold), tap)))
 #define HT(hold, tap) DMK_HT_FROM_SOURCE(hold, #hold, tap)
-#define DMK_HT_WITH_TIMEOUT(key, ms) \
-    (((ms) <= 255u && (key) != K_NULL) ? ((key) | ((uint32_t)(ms) << 16)) : K_NULL)
+#define DMK_HT_WITH_TIMEOUT(key, ms) (((ms) <= 255u && (key) != K_NULL) ? ((key) | ((uint32_t)(ms) << 16)) : K_NULL)
 #define HT_T(hold, tap, ms) DMK_HT_WITH_TIMEOUT(DMK_HT_FROM_SOURCE(hold, #hold, tap), ms)
-#define DMK_IS_HT(key) \
-    ((((key) & 0xF0000000u) == DMK_HT) || (((key) & 0xFF000000u) == DMK_HT_LEGACY) || \
+#define DMK_IS_HT(key)                                                                                                 \
+    ((((key) & 0xF0000000u) == DMK_HT) || (((key) & 0xFF000000u) == DMK_HT_LEGACY) ||                                  \
      (((key) & 0xFF000000u) == DMK_HT_MOD_LEGACY))
+#define TO(layer) (DMK_TO | (layer))
+#define DF(layer) (DMK_DF | (layer))
 #define TG(layer) (DMK_TG | (layer))
 #define MO(layer) (DMK_MO | (layer))
 
-#define DMK_OS_LEGACY(val)                                                                                                        \
+#define DMK_OS_LEGACY(val)                                                                                             \
     ((val) < 32 ? (DMK_OS | 0x20000 | (val))                                                                           \
                 : (DMK_OS | 0x10000 | (((val) >= 0xE0 && (val) <= 0xE7 ? (1 << ((val) - 0xE0)) : (val)) << 8)))
 #define OS(val) (DMK_HT_IS_MASK_SPELLING(#val) ? OS_MOD(val) : DMK_OS_LEGACY(val))
@@ -801,7 +826,7 @@ typedef struct {
 #define K(r, c, l) {r, c, l}
 
 // ==========================================
-// MIDI Keycodes (Standard QMK Range 0x7100 - 0x71FF)
+// MIDI Keycodes (0x7100 - 0x71FF)
 // ==========================================
 #define MIDI_ON 0x7100
 #define MIDI_OFF 0x7101

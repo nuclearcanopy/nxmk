@@ -28,6 +28,7 @@ PREAMBLE = r'''
 /* Sentinel written to the per-key state slot when a key is resolved (accepted
  * with captured baseline, or frozen as rejected); matches the firmware. */
 #define CAL_STATE_DONE 0xFFFFu
+#define CAL_BASE_REJECTED 0xFFFFu
 #define TOPRE_TYPICAL_TRAVEL_COUNTS 2370U
 #define HHKB_CAL_BASE_MIN 20u
 #define DEBUG_FLAG_CAL 8
@@ -71,7 +72,7 @@ static void touch_capture_state(void){
 
 class CalibrationRetryTest(unittest.TestCase):
     def build(self, main_body):
-        source = (ROOT / 'keyboards/hhkb/modules/ec/ec_settings.c').read_text()
+        source = (ROOT / 'keyboards/hhkb_pro/modules/ec/ec_settings.c').read_text()
         code = (PREAMBLE
                 + function(source, 'void hhkb_calibration_start(')
                 + function(source, 'void hhkb_calibration_finish(')
@@ -88,7 +89,7 @@ class CalibrationRetryTest(unittest.TestCase):
             c.write_text(code)
             exe = Path(tmp) / 'retry'
             subprocess.run(['cc', '-std=gnu11', '-Wall', '-Wextra', '-Werror', '-Wno-unused-function',
-                            '-I', str(ROOT / 'keyboards/hhkb/modules/ec'), str(c), '-o', str(exe)],
+                            '-I', str(ROOT / 'modules/analog/rapid_trigger'), '-I', str(ROOT / 'keyboards/hhkb_pro/modules/ec'), str(c), '-o', str(exe)],
                            check=True)
             run = subprocess.run([str(exe)], capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
@@ -150,10 +151,10 @@ int main(void){
  setvbuf(stdout,NULL,_IONBF,0);
  assert(!hhkb_cal_is_capturing_baseline());
  assert(i==16+CAL_UNSTABLE_LIMIT*CAL_BASELINE_SAMPLES); // bounded retries
- assert(s_capture_base[0][0]==0 && s_capture_peak[0][0]==0); // rejected
+ assert(s_capture_base[0][0]==CAL_BASE_REJECTED && s_capture_peak[0][0]==0); // rejected
  assert(s_cal_unstable);
  assert(s_capture_base[1][0]==500);      // the other keys are captured
- printf("rejected key kept 0, neighbour %u\n", s_capture_base[1][0]);
+ printf("rejected key discarded, neighbour %u\n", s_capture_base[1][0]);
  // A press must not resurrect the rejected key.
  hhkb_cal_record_peak(0,0,2500); hhkb_cal_record_peak(0,0,300);
  assert(!CALD(0,0));

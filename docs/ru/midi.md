@@ -1,6 +1,6 @@
-🌐 **Язык / Language:** [Русский](midi.md) | [English](../en/midi.md)
+**Язык / Language:** [Русский](midi.md) | [English](../en/midi.md)
 
-📖 **Навигация / Navigation:** [Сборка](build.md) • [Конфигурация](config.md) • [Коды клавиш](keycodes.md) • [Раскладка](keymap.md) • [Пины](pins.md) • [Vial](vial.md) • [Модули](modules.md) • [MIDI](midi.md) • [Визард](https://htmlpreview.github.io/?https://github.com/aroum/dmk/blob/main/editor/wizard.html)
+**Навигация / Navigation:** [Сборка](build.md) • [Конфигурация](config.md) • [Коды клавиш](keycodes.md) • [Раскладка](keymap.md) • [Пины](pins.md) • [VIA/DIA/Vial](vial.md) • [DIA](dia.md) • [Модули](modules.md) • [MIDI](midi.md) • [Визард](https://aroum.github.io/dmk/wizard/)
 
 ---
 
@@ -12,7 +12,7 @@
 
 Поддержка MIDI гибко настраивается в файле `config.h` клавиатуры с помощью следующих определений:
 
-- `#define MIDI_USB`: Включает поддержку USB MIDI (через единый стек TinyUSB на всех микроконтроллерах: RP2040, RP2350, nRF52840, Milandr K1986BE92FI/QI, Baikal).
+- `#define MIDI_USB` (а также `#define MIDI_ENABLE`, `#define MIDI_JACK` или `-DMIDI=ON` в CMake): Включает поддержку USB MIDI (через единый стек TinyUSB на всех микроконтроллерах: RP2040, RP2350, nRF52840, Milandr K1986BE92FI/QI, Baikal).
 - **Модуль MIDI Jack (`keyboards/omsk/modules/midi_jack`)**: Модуль поддержки физического MIDI-порта (DIN-5 / TRS Jack) через аппаратный UART на скорости 31250 бод. Подключается автоматически при сборке клавиатуры `omsk` или вручную флагом `-m midi_jack`.
 - `#define MIDI_THRU`: (При использовании модуля MIDI Jack) автоматически дублирует входящий поток с MIDI-входа напрямую на MIDI-выход.
 
@@ -32,6 +32,10 @@
 ```
 
 Если ни `MIDI_USB`, ни модуль MIDI не подключены, вся поддержка MIDI полностью вырезается из прошивки для экономии флеш-памяти ядра.
+
+### MIDI-раскладка HHKB Professional Classic
+
+См. [USB MIDI для HHKB Professional Classic](../../keyboards/hhkb_pro/docs/ru/midi.md) с командами сборки, схемами раскладок ANSI и JIS и описанием опционального пьезоизлучателя.
 
 ### Назначение фиксированных значений MIDI CC на клавиши
 
@@ -53,7 +57,7 @@ MIDI_CC_X_VAL_127(11), // То же самое для CC 11
 MIDI_CC_X_TOGGLE(12),  // Будет переключать состояние CC 12 (127 -> 0 -> 127) при нажатии
 ```
 
-Поддерживаются стандартные кейкоды MIDI (соответствующие QMK MIDI):
+Поддерживаются стандартные кейкоды MIDI:
 
 - **Ноты**: от `MIDI_NOTE_C_0` до `MIDI_NOTE_B_5` (6 октав нот, динамически транспонируемых настройками октавы/транспонирования).
 - **Управление октавой**: `MIDI_OCTAVE_DOWN` / `MIDI_OCTAVE_UP` и прямой выбор октавы (`MIDI_OCTAVE_N2` .. `7`).
@@ -65,20 +69,20 @@ MIDI_CC_X_TOGGLE(12),  // Будет переключать состояние C
   - `MIDI_SUSTAIN` / `MIDI_PORTAMENTO` / `MIDI_SOSTENUTO` / `MIDI_SOFT` / `MIDI_LEGATO`: Стандартные педали и CC-эффекты.
   - `MIDI_PITCH_BEND_DOWN` / `MIDI_PITCH_BEND_UP`: Симуляция колеса Pitch Bend.
 
-## Продвинутый MIDI и интеграция с Vial
+## Продвинутый MIDI и интеграция с DIA/VIA/Vial
 
-Поддержка настройки MIDI полностью интегрирована с **Vial**.
+Поддержка настройки MIDI полностью интегрирована с [**DIA**](dia.md) / [**VIA / Vial**](vial.md).
 
 ### Кастомные кейкоды MIDI CC Inc / Dec
 
-Vial позволяет назначать на кнопки или вращение энкодеров инкремент и декремент абсолютных значений параметров MIDI Control Change (CC):
+DIA/VIA/Vial позволяет назначать на кнопки или вращение энкодеров инкремент и декремент абсолютных значений параметров MIDI Control Change (CC):
 
 - **MIDI CC 0-15 Inc**: `MIDI_CC_X_INC` (значения `0x7E00` – `0x7E0F`)
 - **MIDI CC 0-15 Dec**: `MIDI_CC_X_DEC` (значения `0x7E10` – `0x7E1F`)
 - **MIDI CC 0-15 Val 127**: `MIDI_CC_X_VAL_127` (значения `0x7E20` – `0x7E2F`)
 - **MIDI CC 0-15 Toggle**: `MIDI_CC_X_TOGGLE` (значения `0x7E30` – `0x7E3F`)
 
-Они доступны на вкладке **Custom** в интерфейсе Vial.
+Они доступны на вкладке **Custom** в интерфейсе DIA/VIA/Vial.
 
 ### Настройка энкодеров (Абсолютный режим CC)
 
@@ -105,8 +109,8 @@ Vial позволяет назначать на кнопки или вращен
 | **Pitch Bend**               | `MIDI_PITCH_BEND_DOWN` / `MIDI_PITCH_BEND_UP`                                       | —                         | Отклоняет высоту тона вниз или вверх                          |
 | **CC Эффекты**               | `MIDI_SUSTAIN` / `MIDI_PORTAMENTO` / `MIDI_SOSTENUTO` / `MIDI_SOFT` / `MIDI_LEGATO` | —                         | Стандартные MIDI-эффекты (педали сустейна, портаменто и др.)  |
 | **Паника**                   | `MIDI_ALL_NOTES_OFF`                                                                | —                         | Выключает все звучащие ноты                                   |
-| **Инкремент CC (Vial)**      | `MIDI_CC_X_INC`                                                                     | X = 0 .. 127              | Увеличивает абсолютное значение CC X на 1 при нажатии         |
-| **Декремент CC (Vial)**      | `MIDI_CC_X_DEC`                                                                     | X = 0 .. 127              | Уменьшает абсолютное значение CC X на 1 при нажатии           |
-| **CC Переключатель**         | `MIDI_CC_X_TOGGLE(cc)` / `MIDI_CC_X_TOGGLE`                                         | cc = 0 .. 127             | Переключает CC параметр `cc` между 127 и 0 при нажатии        |
-| **CC Статичный триггер**     | `MIDI_CC_X_VAL_127(cc)` / `MIDI_CC_X_VAL_127`                                       | cc = 0 .. 127             | Отправляет 127 при нажатии, 0 при отпускании                  |
+| **Инкремент CC (DIA/VIA/Vial)** | `MIDI_CC_X_INC`                                                                     | X = 0 .. 15               | Увеличивает абсолютное значение CC X на 1 при нажатии         |
+| **Декремент CC (DIA/VIA/Vial)** | `MIDI_CC_X_DEC`                                                                     | X = 0 .. 15               | Уменьшает абсолютное значение CC X на 1 при нажатии           |
+| **CC Переключатель**         | `MIDI_CC_X_TOGGLE(cc)` / `MIDI_CC_X_TOGGLE`                                         | cc = 0 .. 15              | Переключает CC параметр `cc` между 127 и 0 при нажатии        |
+| **CC Статичный триггер**     | `MIDI_CC_X_VAL_127(cc)` / `MIDI_CC_X_VAL_127`                                       | cc = 0 .. 15              | Отправляет 127 при нажатии, 0 при отпускании                  |
 | **Статический CC (клавиша)** | `MIDI_CC(cc, value)`                                                                | cc: 0..127, value: 0..127 | При нажатии отправляет `value`, при отпускании отправляет `0` |

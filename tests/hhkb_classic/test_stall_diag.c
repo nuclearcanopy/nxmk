@@ -1,7 +1,7 @@
 /* Host test for the wrap-safe stall wake metric and the stall event ring.
  * Compiled by tests/run_all_tests.sh with -DHHKB_STALL_DIAG=1 against the
  * stub headers in tests/hhkb/stall_diag_mocks. */
-#define CONFIG_H 1 /* skip the real keyboards/hhkb/config.h body */
+#define CONFIG_H 1 /* skip the real keyboards/hhkb_pro/config.h body */
 #include "stall_diag.h"
 #include <assert.h>
 #include <stdio.h>

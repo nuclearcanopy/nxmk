@@ -152,7 +152,7 @@ and projects to roughly 907 us. Built and packaged, not yet measured.
 
 Method: HHKB_SCAN_PHASE_DIAG build, VIA ids 68 (discharge us), 69
 (settle us), 70 (defer the per-key logic out of the window),
-`tools/hhkb/scan_sweep.py`, 7 s per point, telemetry off, no root.
+`keyboards/hhkb_pro/tools/scan_sweep.py`, 7 s per point, telemetry off, no root.
 Reproduced twice within 5 us. NOTE: this build carries the per-cell
 phase probes, which cost about 140 us per scan, so raw here is inflated
 by that much against a shipping build.
@@ -234,7 +234,7 @@ cross-bank safe and some not. Attributing that needs a stall-diag build
 /dev/bus/usb and therefore sudo, and the askpass prompt killed most
 measurement attempts this session. The kernel hidraw nodes already
 carry a logind ACL granting the seat user rw, so
-`tools/hhkb/via_hidraw.py` talks to them directly: settings and
+`keyboards/hhkb_pro/tools/via_hidraw.py` talks to them directly: settings and
 console diagnostics now need no root at all. Flashing still does,
 because the PFU path is upstream's `hhkb_flasher.py`.
 

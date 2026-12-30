@@ -1,4 +1,4 @@
-"""Offline tests for tools/hhkb/flash_and_verify.py and make_image.py."""
+"""Offline tests for keyboards/hhkb_pro/tools/flash_and_verify.py and make_image.py."""
 import contextlib
 import hashlib
 import io
@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools/hhkb'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'keyboards/hhkb_pro/tools'))
 import flash_and_verify
 import make_image
 from patch_hybrid_hfb import make_stm32_only
@@ -110,9 +110,9 @@ class PlanTest(unittest.TestCase):
         # verifies the version with a longer retry instead.
         _, argv, display = flash_and_verify.plan(self.args(), "/usr/bin/python3")[3]
         self.assertEqual(argv, ["sudo", "-A", "/usr/bin/python3",
-                                "tools/hhkb/hhkb_flasher.py", "build/x.hfb",
+                                "keyboards/hhkb_pro/tools/hhkb_flasher.py", "build/x.hfb",
                                 "--skip-verify"])
-        self.assertIn("tools/hhkb/hhkb_flasher.py build/x.hfb --skip-verify", display)
+        self.assertIn("keyboards/hhkb_pro/tools/hhkb_flasher.py build/x.hfb --skip-verify", display)
 
     def test_hidraw_backend_drops_sudo_and_shims_the_flasher(self):
         """With the root-free backend, no step is privileged and only the
@@ -186,7 +186,7 @@ class RunFlowTest(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn("preflight OK", out)
         self.assertIn("dry run", out)
-        self.assertIn("tools/hhkb/hhkb_flasher.py", out)
+        self.assertIn("keyboards/hhkb_pro/tools/hhkb_flasher.py", out)
         self.assertIn("37=1", out)
         self.assertIn("next:", out)
 

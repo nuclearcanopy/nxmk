@@ -7,7 +7,7 @@ from .test_hybrid_button import ROOT, function
 
 class SofStateTest(unittest.TestCase):
     def test_period_range_and_disconnect_reset(self):
-        source=(ROOT/'keyboards/hhkb/modules/ec/sof_lock.c').read_text()
+        source=(ROOT/'keyboards/hhkb_pro/modules/ec/sof_lock.c').read_text()
         code=r'''
 #include <assert.h>
 #include <stdbool.h>
@@ -65,8 +65,8 @@ int main(void){
 
     def test_session_control_and_via(self):
         import json
-        sof=(ROOT/'keyboards/hhkb/modules/ec/sof_lock.c').read_text()
-        via=(ROOT/'keyboards/hhkb/modules/via_settings/hhkb_via_controls.c').read_text()
+        sof=(ROOT/'keyboards/hhkb_pro/modules/ec/sof_lock.c').read_text()
+        via=(ROOT/'keyboards/hhkb_pro/modules/via_settings/hhkb_via_controls.c').read_text()
         code=r'''
 #include <assert.h>
 #include <stdbool.h>
@@ -80,7 +80,11 @@ static void sof_lock_reset(void){++resets;}
 #endif
 ''' + function(sof,'bool sof_lock_enabled(') + function(sof,'bool sof_lock_set_enabled(') + r'''
 static bool command(uint8_t op,uint8_t value,uint8_t *response){
- uint8_t request[32]={op,0,61,value};uint8_t id=request[2];
+ bool is_get = (op == 0x08);
+ if (!is_get && op != 0x07)
+     return false;
+ uint8_t id = 61;
+ uint8_t val = value;
 ''' + function(via,'if (id == 61)') + r'''
  return false;
 }
@@ -105,13 +109,13 @@ int main(void){
                 out=Path(tmp)/f'session-{enabled}'
                 subprocess.run(['clang','-std=c11','-Wall','-Wextra','-Werror',f'-DHHKB_SOF_LOCK={enabled}',str(src),'-o',str(out)],check=True)
                 subprocess.run([str(out)],check=True)
-        menus=json.loads((ROOT/'keyboards/hhkb/via.json').read_text())['menus'][0]['content']
-        tab=next(t for t in menus if t['label']=='Scan Rate')
+        menus=json.loads((ROOT/'keyboards/hhkb_pro/via.json').read_text())['menus'][0]['content']
+        tab=next(t for t in menus if t['label']=='Debug')
         control=next(c for c in tab['content'] if c.get('content')==['id_hhkb_sof_lock',0,61])
         self.assertEqual(control['type'],'toggle')
 
     def test_note_work_allows_multi_frame_lead_and_caps_at_7800(self):
-        source = (ROOT / 'keyboards/hhkb/modules/ec/sof_lock.c').read_text()
+        source = (ROOT / 'keyboards/hhkb_pro/modules/ec/sof_lock.c').read_text()
         code = r'''
 #include <assert.h>
 #include <stdbool.h>

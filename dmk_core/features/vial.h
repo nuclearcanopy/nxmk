@@ -11,7 +11,7 @@ extern "C" {
 #endif
 
 // Dynamic keymap array that can be edited at runtime
-#include "config.h"
+#include "vial_settings.h"
 #ifndef DYNAMIC_KEYMAP_MAX_LAYERS
 #define DYNAMIC_KEYMAP_MAX_LAYERS 8
 #endif
@@ -44,13 +44,21 @@ typedef struct {
 #ifdef VIA_LAYOUT_OPTIONS_MASK
     uint32_t layout_options;
 #endif
+#ifdef DMK_VIAL_SETTINGS
+    uint32_t settings_magic;
+#ifndef DMK_VIAL_SETTINGS_COUNT
+#define DMK_VIAL_SETTINGS_COUNT 26
+#endif
+    uint16_t settings[DMK_VIAL_SETTINGS_COUNT];
+#endif
+#ifdef HHKB_STUDIO_KEY_OVERRIDES
+    uint32_t key_overrides_magic;
+    hhkb_key_override_t key_overrides[HHKB_KEY_OVERRIDE_COUNT];
+#endif
 } vial_storage_data_t;
 
 #ifdef VIA_FULL_SETTINGS_RESET
 bool vial_keyboard_settings_reset(void);
-#ifdef MCU_stm32f072
-bool vial_stm32f072_erase_settings_page(uint32_t address);
-#endif
 #endif
 
 typedef union {
@@ -66,8 +74,14 @@ extern vial_storage_t vial_storage;
 #define dynamic_encoder_keymap (vial_storage.data.encoder_keymap)
 #define dynamic_macro_buffer (vial_storage.data.macro_buffer)
 #define vial_combos (vial_storage.data.combos)
+
+uint32_t vial_eeprom_magic(void);
+void vial_storage_init_default(void);
+void vial_load_stored_data(const vial_storage_data_t *flash_storage);
 #endif
 
+bool via_to_keycode_kb(uint32_t dmk_key, uint16_t *out);
+bool via_from_keycode_kb(uint16_t via_key, uint32_t *out);
 uint16_t to_via_keycode(uint32_t dmk_key);
 uint32_t from_via_keycode(uint16_t via_key);
 

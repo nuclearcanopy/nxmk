@@ -30,6 +30,18 @@
 #include "task_internal.h"
 #include "usb.h"
 
+#ifdef DMK_ANALOG_MIDI
+#include "analog_midi_runtime.h"
+#endif
+
+#ifdef HHKB_DEEP_REPEAT
+#include "deep_repeat.h"
+#endif
+
+#ifdef DMK_SOCD
+#include "socd.h"
+#endif
+
 #ifdef VIAL
 #include "vial.h"
 #endif
@@ -54,7 +66,17 @@ static uint32_t s_active_keys[NUM_KEYS];
 
 void keyboard_record_pressed_key(uint8_t row, uint8_t col, uint32_t key) {
     int16_t index = keyboard_get_flat_key_index(row, col);
-    if (index >= 0 && index < NUM_KEYS) s_active_keys[index] = key;
+    if (index >= 0 && index < NUM_KEYS)
+        s_active_keys[index] = key;
+}
+
+uint32_t keyboard_resolve_pressed_key(uint8_t row, uint8_t col) {
+    int16_t index = keyboard_get_flat_key_index(row, col);
+    if (index < 0 || index >= NUM_KEYS)
+        return 0;
+    uint32_t key = layers_lookup_key_by_index(index);
+    s_active_keys[index] = key;
+    return key;
 }
 
 static uint32_t pop_pressed_key(uint8_t row, uint8_t col) {
@@ -99,8 +121,12 @@ void keyboard_send_modifiers(uint8_t mod_mask, bool pressed) {
  * @brief Initialize all keyboard submodules (layers, hold-tap, one-shot, combos, MIDI, Vial).
  */
 __attribute__((weak)) void keyboard_platform_init(void) {}
-__attribute__((weak)) void keyboard_platform_tick(TickType_t now) { (void)now; }
-__attribute__((weak)) TickType_t keyboard_platform_timeout(void) { return portMAX_DELAY; }
+__attribute__((weak)) void keyboard_platform_tick(TickType_t now) {
+    (void)now;
+}
+__attribute__((weak)) TickType_t keyboard_platform_timeout(void) {
+    return portMAX_DELAY;
+}
 
 void keyboard_init(void) {
     layers_init();
@@ -168,7 +194,8 @@ static bool process_system_key(uint32_t key, bool pressed) {
  */
 static void process_matrix_action(uint8_t row, uint8_t col, uint32_t key, bool pressed, bool batched) {
 #ifdef MATRIX_REPORT_BATCH
-    if (!batched || key >= 0xe0) usb_flush_batched_keys();
+    if (!batched || key >= 0xe0)
+        usb_flush_batched_keys();
 #else
     (void)batched;
 #endif
@@ -180,8 +207,18 @@ static void process_matrix_action(uint8_t row, uint8_t col, uint32_t key, bool p
         return;
     }
 
+    // Ordinary HID keys cannot be macros/MIDI/layer actions. Keep module
+    // interception first; One-Shot and permissive HT were handled by caller.
+    if (key < 0xC0 || (key >= 0xE0 && key <= 0xE7))
+        goto send_hid;
+
+#ifdef DMK_ANALOG_MIDI
+    int16_t analog_index = keyboard_get_flat_key_index(row, col);
+    if (analog_index >= 0 && analog_index < NUM_KEYS && analog_midi_process_key((uint8_t)analog_index, key, pressed))
+        return;
+#endif
     // 1. Process MIDI keycodes (notes, CC, pitch bend, octave changes)
-    if (dmk_midi_process_keycode(key, pressed)) {
+    if (dmk_midi_process_matrix_keycode(key, pressed)) {
         return;
     }
 
@@ -210,10 +247,24 @@ static void process_matrix_action(uint8_t row, uint8_t col, uint32_t key, bool p
         return;
     }
 
+    // PR #26 by bf39l inspired VIA TO/DF support; no tap-toggle state.
+    if ((key & 0xFF000000) == DMK_TO || (key & 0xFF000000) == DMK_DF) {
+        if (pressed && (key & 0xFFFFFF) < 16) {
+            if ((key & 0xFF000000) == DMK_DF)
+                layers_set_default(key & 15);
+            else
+                layers_move(key & 15);
+        }
+        return;
+    }
+
     // 5. Modified Key (e.g. LSFT(KC_A), LCTL(KC_C))
     if ((key & 0xFF000000) == DMK_MK) {
         uint8_t mod_mask = (uint8_t)((key >> 8) & 0xFF);
         uint8_t kc = (uint8_t)(key & 0xFF);
+#ifdef HHKB_DEEP_REPEAT
+        hhkb_repeat_key(row, col, kc, pressed);
+#endif
         usb_process_key_with_modifiers(mod_mask, kc, pressed);
         return;
     }
@@ -250,7 +301,15 @@ static void process_matrix_action(uint8_t row, uint8_t col, uint32_t key, bool p
         return;
     }
 
+send_hid:
     // 12. Standard HID Keycode
+#ifdef HHKB_DEEP_REPEAT
+    hhkb_repeat_key(row, col, key, pressed);
+#endif
+#ifdef DMK_SOCD
+    if (socd_process_key(key, pressed))
+        return;
+#endif
 #ifdef MATRIX_REPORT_BATCH
     if (batched && key < 0xe0) {
         usb_process_batched_key((uint16_t)key, pressed);
@@ -276,23 +335,30 @@ static BaseType_t receive_matrix_event(matrix_event_t *event, TickType_t wait) {
                    "matrix row snapshot is limited to 16 columns and 64 rows");
 
     while (pending == 0) {
-        if (xQueueReceive(matrix_queue, event, wait) != pdTRUE) return pdFALSE;
+        if (xQueueReceive(matrix_queue, event, wait) != pdTRUE)
+            return pdFALSE;
         // 0xff is the encoder marker.
-        if (!(event->row & MATRIX_EVENT_ROW_SNAPSHOT) || event->row == 0xff) return pdTRUE;
+        if (!(event->row & MATRIX_EVENT_ROW_SNAPSHOT) || event->row == 0xff)
+            return pdTRUE;
         row = event->row & MATRIX_EVENT_ROW_MASK;
-        if (row >= NUM_ROWS) continue;
+        if (row >= NUM_ROWS)
+            continue;
         uint16_t state = ((uint16_t)event->row_state_hi << 8) | event->col;
         pending = (state ^ rows[row]) & (UINT32_C(0xffff) >> (16 - NUM_COLS));
         rows[row] = state;
         col = 0;
         first = (event->row & MATRIX_EVENT_SCAN_START) != 0;
     }
-    while (!(pending & (1U << col))) ++col;
+    while (!(pending & (1U << col)))
+        ++col;
     uint16_t bit = (uint16_t)(1U << col);
     pending &= (uint16_t)~bit;
     *event = (matrix_event_t){
-        .row = row, .col = col, .pressed = (rows[row] & bit) != 0,
-        .batched = true, .batch_start = first,
+        .row = row,
+        .col = col,
+        .pressed = (rows[row] & bit) != 0,
+        .batched = true,
+        .batch_start = first,
     };
     first = false;
     return pdTRUE;
@@ -310,9 +376,25 @@ void keyboard_check(void) {
     // 1. Process active timeouts and determine earliest wakeup deadline
     TickType_t next_deadline = portMAX_DELAY;
     TickType_t r;
+#ifdef DMK_SOCD
+    next_deadline = socd_check_timeouts(now);
+#endif
+#ifdef DMK_ANALOG_MIDI
+    if (analog_midi_poll()) {
+        TickType_t interval = pdMS_TO_TICKS(4);
+        if (!interval)
+            interval = 1;
+        if (interval < next_deadline)
+            next_deadline = interval;
+    }
+#endif
+#ifdef HHKB_DEEP_REPEAT
+    if ((r = hhkb_repeat_tick(now)) < next_deadline)
+        next_deadline = r;
+#endif
     if (hold_tap_has_active() && (r = hold_tap_check_timeouts(now)) < next_deadline)
         next_deadline = r;
-    if (oneshot_has_active() && (r = oneshot_check_timeouts(now)) < next_deadline)
+    if ((r = oneshot_check_timeouts(now)) < next_deadline)
         next_deadline = r;
     if (combos_has_active() && (r = combos_check_timeouts(now)) < next_deadline)
         next_deadline = r;
@@ -324,12 +406,16 @@ void keyboard_check(void) {
     if ((r = encoder_check_timeouts(now)) < next_deadline)
         next_deadline = r;
 #endif
-    if ((r = led_check_timeouts(now)) < next_deadline)
+    r = led_check_timeouts(now);
+    if (r <= 1) {
+        led_update(now);
+        r = led_check_timeouts(now);
+    }
+    if (r < next_deadline)
         next_deadline = r;
-
-    led_update(now);
     keyboard_platform_tick(now);
-    if ((r = keyboard_platform_timeout()) < next_deadline) next_deadline = r;
+    if ((r = keyboard_platform_timeout()) < next_deadline)
+        next_deadline = r;
 
     if (next_deadline < 1)
         next_deadline = 1;
@@ -340,7 +426,8 @@ void keyboard_check(void) {
         do {
 #ifdef MATRIX_REPORT_BATCH
             bool batched = matrix_event.batched;
-            if (!batched || matrix_event.batch_start) usb_flush_batched_keys();
+            if (!batched || matrix_event.batch_start)
+                usb_flush_batched_keys();
 #else
             const bool batched = false;
 #endif
@@ -365,6 +452,10 @@ void keyboard_check(void) {
             now = xTaskGetTickCount();
 
             if (pressed) {
+#ifdef NIZKOTENO_LANGUAGE_MODEL
+                // Resolve an already buffered layer/mod tap before looking up the next chord.
+                hold_tap_permissive_resolve(row, col);
+#endif
                 // Check combos / chords
                 if (combos_process_event(row, col, true, now)) {
                     continue;
@@ -374,8 +465,7 @@ void keyboard_check(void) {
                 hold_tap_permissive_resolve(row, col);
 
                 // Resolve key from active layer stack
-                uint32_t key = layers_lookup_key(row, col);
-                keyboard_record_pressed_key(row, col, key);
+                uint32_t key = keyboard_resolve_pressed_key(row, col);
 
                 // Notify One-Shot subsystem of key press
                 oneshot_on_key_press(key);

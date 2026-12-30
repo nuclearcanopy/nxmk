@@ -7,7 +7,7 @@ from .hhkb_helpers import ROOT
 
 class NoiseRevisionTest(unittest.TestCase):
     def test_revision_resets(self):
-        source = (ROOT / "keyboards/hhkb/modules/ec/classic_matrix.c").read_text()
+        source = (ROOT / "keyboards/hhkb_pro/modules/ec/classic_matrix.c").read_text()
         start = source.index("    static uint32_t noise_curve_revision")
         end = source.index("#endif", start)
         block = source[start:end]
@@ -34,6 +34,6 @@ int main(void) {
             path.write_text(program)
             exe = Path(tmp) / "t"
             subprocess.run(["clang", "-std=c11", "-Wall", "-Wextra", "-Werror",
-                            "-I", str(ROOT / "keyboards/hhkb/modules/ec"),
+                            "-I", str(ROOT / 'modules/analog/rapid_trigger'), "-I", str(ROOT / "keyboards/hhkb_pro/modules/ec"),
                             str(path), "-o", str(exe)], check=True)
             subprocess.run([str(exe)], check=True)

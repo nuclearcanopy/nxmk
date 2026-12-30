@@ -11,9 +11,7 @@
 #define LED_PINS {GPIO15}
 #define RGB_PIN GPIO11
 
-#ifndef VIAL
-#define VIAL
-#endif
+#define VIA_V3 1
 #define VIAL_KEYBOARD_NAME "Nizkoteno"
 #define VIAL_VENDOR_ID 0xCafe
 #define VIAL_PRODUCT_ID 0x4011
@@ -23,14 +21,7 @@
 // #define LED_HID_COMPOSE     3
 // #define LED_HID_KANA        4
 
-/* --- RGB Settings --- */
 #define RGB_NUM 10
-// clang-format off
-#define RGB_MAP { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 }
-#define RGB_THEME_DEFAULT { 0xFF0000, 0x00FF00, 0x0000FF, 0xFFFFFF, 0xFF00FF, 0xFFFF00, 0x00FFFF, 0x888888, 0x444444, 0x222222 }
-#define RGB_THEME_GAMING  { 0xFF4500, 0xFF8C00, 0xFFD700, 0xADFF2F, 0x00FF7F, 0x00CED1, 0x1E90FF, 0x9370DB, 0xFF1493, 0xFF0000 }
-#define RGB_THEMES { RGB_THEME_DEFAULT, RGB_THEME_GAMING }
-// clang-format on
 
 #define NUM_ROWS 1
 #define NUM_COLS 10
@@ -53,7 +44,23 @@
 }
 // clang-format on
 
-#ifdef DEFINE_KEYMAP
+#ifdef PIEZO
+#ifndef RGB_MAP
+#define RGB_MAP {9, 8, 7, 6, 0, 1, 2, 3, 4, 5}
+#endif
+#ifndef PIEZO_PIN
+#define PIEZO_PIN GPIO29
+#endif
+#ifndef PIEZO_OCTAVE_SHIFT
+// Match the acoustic pitch to the MIDI note by default.
+#define PIEZO_OCTAVE_SHIFT 0
+#endif
+#include "modules/piezo/keymap.h"
+#elif defined(NIZKOTENO_T8)
+#include "modules/t8/keymap.h"
+#elif defined(NIZKOTENO_LANGUAGE_MODEL) || defined(NIZKOTENO_PNCATEHO)
+#include "modules/language_model/pncateho.h"
+#elif defined(DEFINE_KEYMAP)
 #define DEF 0
 #define FN1 1
 
@@ -90,7 +97,7 @@ const Chord my_chords[] = {
 // Row 3: _, _, _, 9, 10
 const uint32_t keymap[][NUM_KEYS] = {
     [DEF] = {
-        RGB_TOGG, RGB_NEXT, K_D,    K_F, \
+        K_NO,     K_NO,     K_D,    K_F, \
         K_R,      K_W,      K_E,    K_C, \
                                     K_L,      K_A \
     },

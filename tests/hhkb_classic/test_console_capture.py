@@ -1,4 +1,4 @@
-"""Offline tests for tools/hhkb/console_capture.py: prefix summary and capture."""
+"""Offline tests for keyboards/hhkb_pro/tools/console_capture.py: prefix summary and capture."""
 import contextlib
 import io
 import sys
@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools/hhkb'))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'keyboards/hhkb_pro/tools'))
 import console_capture
 import hhkb_via
 from .hhkb_fake_hid import ScriptedVia

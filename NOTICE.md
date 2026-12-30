@@ -17,7 +17,7 @@ platforms, keyboards or Bluetooth code.
 - **Upstream DMK** (Copyright (c) 2026 aroum) is MIT. The original text is kept
   verbatim in `LICENSE-MIT-UPSTREAM.md`. Upstream copyright lines and MIT SPDX
   headers are never altered.
-- **l3tnun's MIT-licensed code**: `keyboards/hhkb/modules/hybrid/LICENSE.protocol`
+- **l3tnun's MIT-licensed code**: `keyboards/hhkb_pro/modules/hybrid/LICENSE.protocol`
   (Copyright (c) 2026 l3tnun) stays MIT and unchanged; `hybrid_stop.c` is adapted
   from that code.
 - **Third-party libraries** keep their own licences; see `THIRD_PARTY.md`.

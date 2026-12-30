@@ -39,7 +39,7 @@ jobs:
         run: |
           mkdir -p build/nxmk-release
           cp build/hhkb-script/nxmk_hhkb_stm32l072.bin build/nxmk-release/nxmk-hhkb-hybrid-ansi.bin
-          cp tools/hhkb/hhkb.html keyboards/hhkb/via.json build/nxmk-release/
+          cp keyboards/hhkb_pro/tools/hhkb_pro-flasher-patcher.html keyboards/hhkb_pro/via.json build/nxmk-release/
 
       - uses: actions/upload-artifact@v7
         with:

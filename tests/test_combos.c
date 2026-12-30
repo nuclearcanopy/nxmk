@@ -1,10 +1,10 @@
-/* Vial combo buffering: the no-combo fast path must stay transparent.
+/* Coverage for combos_process_event(), which had none.
  *
- * combos_process_event() buffers a press only when the key takes part in a
- * combo. With no combo configured it has to report "not handled" so the
- * caller sends the key immediately, and it must still flush anything left
- * in the buffer. These checks cover both that path and a configured
- * two-key combo firing, releasing and leaving no buffered state behind.
+ * It buffers a press only when the key takes part in a combo. With no
+ * combo configured it must report "not handled" so the caller sends the
+ * key immediately, and it must still flush anything left in the buffer.
+ * These checks cover that zero-delay bypass and a configured two-key
+ * combo firing, releasing and leaving no buffered state behind.
  */
 #include <assert.h>
 #include <stdio.h>
@@ -17,21 +17,20 @@
 TickType_t g_mock_ticks;
 
 /* combos.c collaborators. */
-static unsigned flat_index_calls;
-static unsigned sent_down, sent_up;
+static unsigned sent_down, sent_up, lookup_count;
 static uint32_t last_sent_key;
 static uint8_t active_layer;
 
 uint32_t layers_lookup_key(uint8_t row, uint8_t col) {
-    ++flat_index_calls;
+    ++lookup_count;
     /* Row 0 col 0 is A, row 0 col 1 is B, everything else C. */
     if (row == 0 && col == 0) return K_A;
     if (row == 0 && col == 1) return K_B;
     return K_C;
 }
 uint8_t layers_get_active(void) { return active_layer; }
-void keyboard_record_pressed_key(uint8_t row, uint8_t col, uint32_t key) {
-    (void)row; (void)col; (void)key;
+uint32_t keyboard_resolve_pressed_key(uint8_t row, uint8_t col) {
+    return layers_lookup_key(row, col);
 }
 void oneshot_on_key_press(uint32_t key) { (void)key; }
 void process_key_event(uint8_t row, uint8_t col, uint32_t key, bool pressed) {
@@ -66,7 +65,7 @@ uint32_t from_via_keycode(uint16_t via_key) {
 
 static void reset(void) {
     memset(&vial_storage, 0, sizeof(vial_storage));
-    sent_down = sent_up = flat_index_calls = 0;
+    sent_down = sent_up = lookup_count = 0;
     last_sent_key = 0;
     g_mock_ticks = 100;
     combos_init();
@@ -83,8 +82,8 @@ int main(void) {
         assert(!combos_process_event(0, 0, false, g_mock_ticks));
         g_mock_ticks += 10;
     }
+    assert(lookup_count == 0);
     assert(sent_down == 0 && sent_up == 0); /* caller sends, not combos.c */
-    assert(flat_index_calls == 0);          /* no per-press lookup */
 
     /* 2. A configured combo still buffers, fires and releases. A+B -> Enter. */
     reset();
@@ -136,6 +135,6 @@ int main(void) {
     assert(sent_down == 1 && last_sent_key == K_A);
     assert(!combos_has_active());
 
-    printf("combos: no-combo fast path, combo fire/release, bypass flush and term flush passed\n");
+    printf("combos: bypass, combo fire/release, pending flush and term flush passed\n");
     return 0;
 }

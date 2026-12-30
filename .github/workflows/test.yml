@@ -7,6 +7,9 @@ on:
     branches: [ main, master, dev ]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   unit-tests:
     name: Run Unit Tests
@@ -16,18 +19,11 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v7
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: 22
-
-      - name: Run Editor Unit Tests
-        run: |
-          node --test tests/test_editor.js
-
       - name: Install uv
         uses: astral-sh/setup-uv@v10.3.3
 
       - name: Run Python Unit Tests
+        env:
+          DMK_REQUIRE_POWERSHELL: "1"
         run: |
           uv run python3 -m unittest discover tests

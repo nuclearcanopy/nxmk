@@ -4,9 +4,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/cmake/dmk_paths.cmake")
 
 # Default options
 set(KEYBOARD "corne" CACHE STRING "Keyboard name")
-set(SIDE "" CACHE STRING "Split keyboard side (left/right)")
 set(KEYMAP "default" CACHE STRING "Keymap name")
-set(LAYOUT "DEFAULT" CACHE STRING "Physical layout name")
 set(MEMORY "" CACHE STRING "Memory configuration (e.g., 2MB, 16MB)")
 set(DMK_MODULES "" CACHE STRING "Semicolon-separated list of external module directories")
 set(KEYBOARD_DIR "" CACHE PATH "Optional path to external keyboard directory containing config.h")
@@ -48,6 +46,33 @@ if(EXISTS "${ACTUAL_KBD_DIR}/config.h")
 endif()
 
 set(MCU "${DEFAULT_MCU_VALUE}" CACHE STRING "Target MCU identifier (built-in or external platform)")
+
+get_filename_component(nizkoteno_keyboard "${ACTUAL_KBD_DIR}" NAME)
+if(nizkoteno_keyboard STREQUAL "nizkoteno" AND NOT MCU STREQUAL "rp2040")
+    message(FATAL_ERROR "Nizkoteno requires MCU=rp2040")
+endif()
+
+string(REPLACE "," ";" nizkoteno_defines "${DEFINE}")
+list(TRANSFORM nizkoteno_defines STRIP)
+set(nizkoteno_layout_count 0)
+foreach(layout NIZKOTENO_DEFAULT NIZKOTENO_T8 NIZKOTENO_PNCATEHO NIZKOTENO_LANGUAGE_MODEL PIEZO)
+    if(layout IN_LIST nizkoteno_defines OR "${layout}=1" IN_LIST nizkoteno_defines)
+        math(EXPR nizkoteno_layout_count "${nizkoteno_layout_count} + 1")
+    endif()
+    list(REMOVE_ITEM nizkoteno_defines "${layout}=0")
+endforeach()
+if(nizkoteno_layout_count GREATER 1)
+    message(FATAL_ERROR "Select only one Nizkoteno layout")
+endif()
+if(nizkoteno_keyboard STREQUAL "nizkoteno")
+    list(JOIN nizkoteno_defines "," DEFINE)
+    if("PIEZO" IN_LIST nizkoteno_defines OR "PIEZO=1" IN_LIST nizkoteno_defines)
+        set(MIDI ON)
+        add_compile_definitions(MIDI_USB DMK_MIDI_MATRIX_NOTE_HOLDS)
+    endif()
+elseif(nizkoteno_layout_count EQUAL 1)
+    message(FATAL_ERROR "Nizkoteno profiles require KEYBOARD=nizkoteno")
+endif()
 
 # Add global compile definitions from DEFINE variable
 if(DEFINE)
@@ -110,7 +135,7 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 add_compile_definitions("MCU_${MCU}")
-# Global LTO; scan/ISR sources opt out in keyboards/hhkb/modules/ec/module.cmake
+# Global LTO; scan/ISR sources opt out in keyboards/hhkb_pro/modules/ec/module.cmake
 # to keep their codegen byte-identical. -fno-ipa-icf works around a gcc-arm
 # 15.2 lto1 ICE (ipa_icf::sem_function::init segfault) on mixed LTO/non-LTO
 # links and is required while any TU opts out.
@@ -121,14 +146,14 @@ add_compile_options(-Os -ffunction-sections -fdata-sections -flto -fno-ipa-icf)
 # Path setup
 get_filename_component(DMK_ROOT "${CMAKE_CURRENT_LIST_DIR}" ABSOLUTE)
 
-# HHKB model selection uses the same DEFINE list as other build features.
-if(KEYBOARD STREQUAL "hhkb")
+# nxmk: radio-free fork for the HHKB Hybrid (ANSI) only. Model selection itself
+# lives in keyboards/hhkb_pro/modules/stm32/platform.cmake.
+if(KEYBOARD STREQUAL "hhkb_pro")
     string(REPLACE "," ";" HHKB_MODELS "${DEFINE}")
-    # nxmk: radio-free fork for the HHKB Hybrid (ANSI) only.
-    if(NOT "HHKB_HYBRID" IN_LIST HHKB_MODELS)
+    list(TRANSFORM HHKB_MODELS STRIP)
+    if(NOT "HHKB_HYBRID" IN_LIST HHKB_MODELS OR "HHKB_JIS" IN_LIST HHKB_MODELS)
         message(FATAL_ERROR "nxmk only builds the HHKB Hybrid (ANSI): use -d HHKB_HYBRID")
     endif()
-    set(HHKB_BUILD_HYBRID ON)
 endif()
 
 # Map MCU to platform directory
@@ -141,11 +166,8 @@ set(FREERTOS_COMMON_SRC
     "${DMK_ROOT}/lib/freertos/list.c"
     "${DMK_ROOT}/lib/freertos/queue.c"
     "${DMK_ROOT}/lib/freertos/tasks.c"
+    "${DMK_ROOT}/lib/freertos/heap_4.c"
 )
-if(NOT MCU STREQUAL "stm32l072")
-    list(APPEND FREERTOS_COMMON_SRC "${DMK_ROOT}/lib/freertos/heap_4.c")
-endif()
-
 # Platform-specific CMake configuration
 include("${PLATFORM_DIR}/platform.cmake")
 if(DMK_EXTERNAL_PLATFORM AND NOT DEFINED DMK_PLATFORM_DRIVER_DIR AND EXISTS "${PLATFORM_DIR}/drivers")

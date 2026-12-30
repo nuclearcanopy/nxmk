@@ -24,7 +24,7 @@ After landing (d380bcea + docs): text 55896 (-3204) / bss 16088 (-184),
 
 ## Deliberately NOT removed
 
-- VIA ids 20/21/22: used by `tools/hhkb/hhkb_via.py` (ID_KEY/RAW/TRAVEL);
+- VIA ids 20/21/22: used by `keyboards/hhkb_pro/tools/hhkb_via.py` (ID_KEY/RAW/TRAVEL);
   id 12 is test-covered. Not dead.
 - `vPortUpdateSysTickClock`: dead caller, but gc-sections already drops it
   (0 flash bytes) and `test_tickless_clock.py` covers it. Left in source.

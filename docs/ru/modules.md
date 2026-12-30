@@ -1,10 +1,10 @@
-🌐 **Язык / Language:** [Русский](modules.md) | [English](../en/modules.md)
+**Язык / Language:** [Русский](modules.md) | [English](../en/modules.md)
 
-📖 **Навигация / Navigation:** [Сборка](build.md) • [Конфигурация](config.md) • [Коды клавиш](keycodes.md) • [Раскладка](keymap.md) • [Пины](pins.md) • [Vial](vial.md) • [Модули](modules.md) • [MIDI](midi.md) • [Визард](https://htmlpreview.github.io/?https://github.com/aroum/dmk/blob/main/editor/wizard.html)
+**Навигация / Navigation:** [Сборка](build.md) • [Конфигурация](config.md) • [Коды клавиш](keycodes.md) • [Раскладка](keymap.md) • [Пины](pins.md) • [VIA/DIA/Vial](vial.md) • [DIA](dia.md) • [Модули](modules.md) • [MIDI](midi.md) • [Визард](https://aroum.github.io/dmk/wizard/)
 
 ---
 
-# Система внешних модулей и расширений в DMK
+# Внешние модули и расширения
 
 В DMK реализована гибкая и модульная архитектура расширений, позволяющая подключать кастомные аппаратные драйверы, светодиодные индикаторы, экраны, аналоговые датчики и фоновые задачи без модификации и засорения ядра прошивки.
 
@@ -66,6 +66,12 @@ cmake -B build -DKEYBOARD=magneteno -DDMK_MODULES="tests/modules/hall_calibratio
 
 Поддерживаются как относительные пути (от корня репозитория DMK), так и абсолютные пути на диске (например, `/home/user/my_modules/display_driver`).
 
+### Общие модули (`modules/`)
+
+Переиспользуемые функции находятся в `modules/common/`, аналоговые — в `modules/analog/`. Общий модуль подключается через `DMK_MODULES` или через `include()` его `module.cmake` в адаптере клавиатуры. Например, `-DDMK_MODULES="modules/common/socd;modules/common/grave_escape"` подключает обе функции.
+
+GPIO, полярность индикации, режим питания, аналоговое сканирование и сохранение настроек задаются адаптером клавиатуры.
+
 ### Модули внутри папки клавиатуры (`keyboards/<клавиатура>/modules/`)
 
 Если модуль относится к конкретной клавиатуре (например, `keyboards/omsk/modules/midi_jack` или кастомная матрица `keyboards/magneteno/modules/matrix_magneteno`):
@@ -100,6 +106,7 @@ cmake -B build -DKEYBOARD=magneteno -DDMK_MODULES="tests/modules/hall_calibratio
 | `void hook_mouse_report(uint8_t buttons, int8_t dx, int8_t dy, int8_t wheel, int8_t pan)`                                        | Перед отправкой составного USB HID Mouse отчета            | Аналитика, светодиодная индикация кликов или репликация на вторичные интерфейсы                            |
 | `void hook_gamepad_report(int8_t *x, int8_t *y, int8_t *z, int8_t *rz, int8_t *rx, int8_t *ry, uint8_t *hat, uint32_t *buttons)` | Перед отправкой отчета USB HID Gamepad хосту (`gamepad.c`) | Фильтрация мертвых зон стиков, маппинг кнопок, калибровка аналоговых осей                                  |
 | `void hook_midi_send(const uint8_t *msg, uint8_t len)`                                                                           | При отправке MIDI-сообщения (`midi.c`)                     | Вывод в аппаратный DIN-5 / TRS MIDI Jack по UART, передача по BLE MIDI или CV/Gate                         |
+| `void hook_midi_receive(const uint8_t packet[4])`                                                                                | При получении USB MIDI пакета от хоста (`midi.c`)          | Обратная связь на светодиодах, MIDI Thru, синхронизация с хостом                                           |
 
 ### Пример реализации хуков в модуле:
 
@@ -140,10 +147,10 @@ DMK_HOOK_SUBSCRIBER(indicator_hooks,
 
 Единый аппаратно-независимый слой управления выводами микроконтроллера (Миландр, RP2040, RP2350, nRF52840, Байкал):
 
-- `void hal_gpio_init(uint32_t pin)` — Инициализирует пин для работы в режиме GPIO.
-- `void hal_gpio_set_dir(uint32_t pin, bool out)` — Задает направление (`true` — выход, `false` — вход).
-- `void hal_gpio_put(uint32_t pin, bool value)` — Устанавливает высокий (`true`) или низкий (`false`) уровень напряжения.
-- `bool hal_gpio_get(uint32_t pin)` — Считывает текущее логическое состояние пина.
+- `void hal_gpio_init(pin_t gpio)` — Инициализирует пин для работы в режиме GPIO.
+- `void hal_gpio_set_dir(pin_t gpio, bool out)` — Задает направление (`true` — выход, `false` — вход).
+- `void hal_gpio_put(pin_t gpio, bool value)` — Устанавливает высокий (`true`) или низкий (`false`) уровень напряжения.
+- `bool hal_gpio_get(pin_t gpio)` — Считывает текущее логическое состояние пина.
 
 ### 4.2. Кроссплатформенный АЦП HAL (`hal_adc.h`)
 
@@ -167,7 +174,7 @@ DMK_HOOK_SUBSCRIBER(indicator_hooks,
 Аппаратный и побитовый (bit-bang) слой для скоростного обмена с дисплеями (Sharp Memory LCD, ST7789), датчиками и Flash-памятью:
 
 - `bool hal_spi_init(pin_t sck, pin_t mosi, pin_t miso, uint32_t freq_hz, uint8_t mode)` — Инициализирует шину SPI в режимах `HAL_SPI_MODE_0` .. `HAL_SPI_MODE_3` с частотами до 10 МГц.
-- `hal_spi_acquire()` / `hal_spi_release()` — Удерживайте шину SPI от активации до деактивации chip select, включая все передачи. Повторная инициализация с другими параметрами возвращает ошибку.
+- `bool hal_spi_acquire(void)` / `void hal_spi_release(void)` — Удерживайте шину SPI от активации до деактивации chip select, включая все передачи. Повторная инициализация с другими параметрами возвращает ошибку.
 - `bool hal_spi_write(const uint8_t *tx, size_t len)` — Передача данных без чтения.
 - `bool hal_spi_read(uint8_t rx_fill, uint8_t *rx, size_t len)` — Чтение данных с отправкой байта-заполнителя.
 - `bool hal_spi_transfer(const uint8_t *tx, uint8_t *rx, size_t len)` — Полнодуплексный одновременный прием и передача данных.
@@ -219,10 +226,10 @@ DMK включает полноценную подсистему USB HID мыш�
 
 **Клавиши управления мышью в раскладке (Mousekeys):**
 
-- **Кнопки:** `K_MS_BTN1`..`K_MS_BTN5` (псевдонимы `K_BTN1`..`K_BTN5`).
-- **Движение курсора:** `K_MS_UP`, `K_MS_DOWN`, `K_MS_LEFT`, `K_MS_RIGHT` (с плавной физикой разгона, настраиваемой параметрами `MOUSEKEY_BASE_SPEED`, `MOUSEKEY_MAX_SPEED`, `MOUSEKEY_TIME_TO_MAX`).
-- **Колесико:** `K_MS_WH_UP`, `K_MS_WH_DOWN`, `K_MS_WH_LEFT`, `K_MS_WH_RIGHT`.
-- **Режимы скорости:** `K_MS_ACCEL0` (Slow / прецизионный режим для пиксельной точности), `K_MS_ACCEL1` (Normal), `K_MS_ACCEL2` (Fast / турбо).
+- **Кнопки:** `MS_BTN1`..`MS_BTN5` (псевдонимы `K_BTN1`..`K_BTN5`).
+- **Движение курсора:** `MS_UP`, `MS_DOWN`, `MS_LEFT`, `MS_RIGHT` (с плавной физикой разгона, настраиваемой параметрами `MOUSEKEY_BASE_SPEED`, `MOUSEKEY_MAX_SPEED`, `MOUSEKEY_TIME_TO_MAX`).
+- **Колесико:** `MS_WH_UP`, `MS_WH_DOWN`, `MS_WH_LEFT`, `MS_WH_RIGHT`.
+- **Режимы скорости:** `MS_ACCEL0` (Slow / прецизионный режим для пиксельной точности), `MS_ACCEL1` (Normal), `MS_ACCEL2` (Fast / турбо).
 
 ### 4.8. Стандартный USB HID Gamepad (DirectInput) (`gamepad.h`)
 
@@ -240,7 +247,7 @@ DMK предоставляет полную поддержку стандарт�
 
 - **Кнопки:** `GP_BTN1`..`GP_BTN32`, стандартные псевдонимы `GP_A`, `GP_B`, `GP_X`, `GP_Y`, `GP_LB`, `GP_RB`, `GP_SELECT`, `GP_START`, `GP_L3`, `GP_R3`.
 - **D-Pad:** `GP_DPAD_UP`, `GP_DPAD_DOWN`, `GP_DPAD_LEFT`, `GP_DPAD_RIGHT` (автоматический расчет диагоналей).
-- **Стики (цифровая симуляция):** `GP_LX_UP`, `GP_LX_DOWN`, `GP_LX_LEFT`, `GP_LX_RIGHT`, `GP_LY_UP`, `GP_LY_DOWN`, `GP_LY_LEFT`, `GP_LY_RIGHT`, `GP_RX_*`, `GP_RY_*`.
+- **Стики (цифровая симуляция):** `GP_LX_L`, `GP_LX_R`, `GP_LY_U`, `GP_LY_D`, `GP_RX_L`, `GP_RX_R`, `GP_RY_U`, `GP_RY_D`.
 - **Триггеры:** `GP_LT`, `GP_RT`.
 
 ---
@@ -324,6 +331,29 @@ DMK предоставляет полную поддержку стандарт�
 
 Полный пример организации репозитория конфигурации и готовый шаблон автоматической матричной сборки через **GitHub Actions CI/CD** описан в [Руководстве по сборке (build.md)](build.md#автоматическая-сборка-в-своем-репозитории-github-actions).
 
+## Модули на Rust, Zig и Go через FFI
+
+FFI (Foreign Function Interface) позволяет DMK и модулю вызывать функции друг друга через C ABI. Соберите модуль для того же MCU и ABI, что и прошивку, и подключите статическую библиотеку через `module.cmake`. Библиотека войдёт в образ прошивки.
+
+### Пример на Rust для RP2040
+
+[Пример для RP2040](../../tests/modules/rust_ffi) экспортирует `keyboard_platform_init` и `hook_process_key` прямо из Rust с `#![no_std]`. Rust объявляет `hal_i2c_init`, `hal_i2c_read_reg` и `keyboard_send_key` в блоке `unsafe extern "C"` и вызывает их без C-обёртки. DMK инициализирует шину через Rust-хук. При нажатии F24 модуль читает регистр 0 по адресу I²C `0x68` и посылает F23, если устройство вернуло `0x42`. Решение сохраняется до отпускания. В хостовом тесте ответы задают C-заглушки. Пример использует GPIO20/21 на Nizkoteno. Для проверки на плате нужна назначенная F24 и устройство с ожидаемым ответом.
+
+Сверяйте сигнатуры с заголовками C. На RP2040 `pin_t` соответствует `u8`, `size_t` — `usize`, а C `bool` — Rust `bool`. Буфер должен оставаться действительным до завершения вызова I²C. Код проверяет возвращаемый статус. Эти вызовы I²C рассчитаны на контекст задачи, а отправка клавиш в примере происходит из задачи клавиатуры. Уникальный символ, заданный компоновщику, извлекает объект Rust из статического архива. Без явной ссылки компоновщику может хватить слабых реализаций хуков DMK. CI запускает хостовый тест и собирает пример под RP2040.
+
+Выполните команды из корня DMK. Нужны ARM-тулчейн и установленный через rustup Rust с поддержкой редакции 2024.
+
+```sh
+rustup target add thumbv6m-none-eabi
+cmake -S . -B build-rust-ffi -DKEYBOARD=nizkoteno -DMCU=rp2040 \
+  -DDMK_MODULES=tests/modules/rust_ffi -DDMK_RUSTC="$(rustup which rustc)"
+cmake --build build-rust-ffi
+```
+
+Для Zig подходит тот же подход с экспортом функций через C ABI и статической библиотекой под целевой MCU. Для Go на микроконтроллере потребуется отдельный эксперимент с TinyGo, чтобы проверить запуск его среды выполнения рядом с FreeRTOS. Этот пример покрывает Rust на RP2040.
+
+---
+
 ## Внешние платформы MCU
 
 Новый микроконтроллер можно поддерживать вне DMK, в том числе в отдельном репозитории конфигов. **Платформенный пакет** загружается до CMake `project()` и выбирает компилятор, SDK, startup и порт FreeRTOS. Обычный `module.cmake` подключается позже, когда цель прошивки уже создана, и предназначен для функций клавиатуры.
@@ -406,7 +436,7 @@ endfunction()
 
 ### Замена аппаратных драйверов
 
-У внешней платформы автоматически используется каталог `drivers/`. Файл с совпадающим именем заменяет выбранный исходник из `dmk_core/drivers/` как в списке ядра, так и в `PLATFORM_SRC`. Например, `drivers/gpio.c` заменяет общий файл с MCU-ветвлениями, а `drivers/app_usb_tinyusb.c` может заменить транспорт. Программные функции вроде слоёв и HT таким способом не заменяются. Опциональные драйверы шин выбираются только при их использовании конфигом/модулями.
+У внешней платформы автоматически используется каталог `drivers/`. Файл с совпадающим именем заменяет выбранный исходник в списке ядра или в `PLATFORM_SRC`. Например, `drivers/gpio.c` реализует GPIO платформы, а `drivers/app_usb_tinyusb.c` может заменить транспорт. Программные функции вроде слоёв и HT таким способом не заменяются. Опциональные драйверы шин выбираются только при их использовании конфигом/модулями.
 
 Другой каталог задаётся переменной `DMK_PLATFORM_DRIVER_DIR` в манифесте: путь абсолютный или относительно платформы. Если несколько реализаций объединены в одном файле/библиотеке, исключите стандартные драйверы по именам и добавьте свои реализации:
 
@@ -416,6 +446,15 @@ list(APPEND PLATFORM_SRC "${PLATFORM_DIR}/hal_combined.c")
 ```
 
 Исключение файла не отключает функцию: её API всё равно должен быть реализован. Хранение настроек, RGB и split также требуют поддержки платформой, если они включены. Зависимости SDK и функций выбирает платформенный пакет. Сохраняйте лицензии SDK, RTOS и заимствованных частей порта.
+
+### Дополнительные переопределения платформы
+
+Платформа может добавить следующие файлы в путь включения через `PLATFORM_INC`. Рабочие примеры есть в пакетах клавиатур.
+
+- `dmk_platform_gpio.h` предоставляет inline-функции GPIO и снимков состояния для внешней платформы. Соответствующий GPIO-драйвер выбирается через `DMK_PLATFORM_DRIVER_DIR`.
+- `dmk_platform_freertos.h` задаёт параметры FreeRTOS до применения общих значений по умолчанию. Ядро FreeRTOS и вызывающий код должны использовать одинаковые значения.
+- `dmk_platform_usb.h` предоставляет настройки и вспомогательные функции общему транспорту TinyUSB. Например, `DMK_USB_ENUMERATION_WAIT_MS` задаёт интервал опроса при USB-инициализации.
+- Для хранилища Vial добавьте исходник в `PLATFORM_SRC` и реализуйте `vial_platform_storage_load` и `vial_platform_storage_save_now`. Можно также определить обе функции в `dmk_platform_vial_storage.inc` в пути включения. Vial подключает этот файл напрямую и пропускает слабые реализации загрузки и сохранения. При `VIA_FULL_SETTINGS_RESET` файл `dmk_platform_vial_reset.inc` может реализовать `vial_platform_settings_reset`.
 
 ### Локальная сборка и удалённые репозитории конфигов
 
@@ -458,7 +497,7 @@ cmake --build /path/to/build-my-mcu --parallel
 
 Саму платформу также можно checkout отдельно или подключить подмодулем и выбрать через `--platform-dir`. DMK не скачивает SDK и не выполняет удалённые манифесты по URL автоматически.
 
-Пример `tests/platform_repo_example/` использует новый идентификатор `external_demo`, но переиспользует STM32 SDK только для интеграционного теста сборки. Не прошивайте его в реальную клавиатуру. CI клонирует пример как независимый репозиторий и собирает ARM ELF, `.bin` и `.hex`, проверяя замену HAL и обычный модуль. Локальный запуск:
+Пример `tests/platform_repo_example/` использует новый идентификатор `external_demo`, для интеграционного теста сборки. Не прошивайте его в реальную клавиатуру. CI клонирует пример как независимый репозиторий и собирает ARM ELF, `.bin` и `.hex`, проверяя замену HAL и обычный модуль. Локальный запуск:
 
 ```bash
 DMK_TEST_EXTERNAL_ARM=1 uv run python3 -m unittest tests.test_external_platform

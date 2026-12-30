@@ -29,12 +29,12 @@ class StartupOrderTest(unittest.TestCase):
             self.assertEqual(positions, sorted(positions), f"incorrect call order: {names}")
 
         main = body("dmk_core/core/main.c", "int main(void)")
-        platform = body("platforms/stm32l072/platform.c", "void platform_init(void)")
-        hardware = body("keyboards/hhkb/modules/ec/classic_matrix.c",
+        platform = body("keyboards/hhkb_pro/modules/stm32/platform.c", "void platform_init(void)")
+        hardware = body("keyboards/hhkb_pro/modules/ec/classic_matrix.c",
                         "void hhkb_matrix_hardware_init(void)")
-        calibration = body("keyboards/hhkb/modules/ec/ec_settings.c",
+        calibration = body("keyboards/hhkb_pro/modules/ec/ec_settings.c",
                            "void hhkb_calibration_load(void)")
-        mask_init = body("keyboards/hhkb/modules/ec/ec_settings.c",
+        mask_init = body("keyboards/hhkb_pro/modules/ec/ec_settings.c",
                          "static void rt_mask_init(void) {")
         keyboard = body("dmk_core/core/keyboard.c", "void keyboard_init(void)")
 
@@ -70,6 +70,12 @@ typedef int BaseType_t;
 typedef int matrix_event_t;
 static int s_active_keys[1], calibration, loads, exposed, state;
 static void *matrix_queue;
+typedef int StaticTask_t; typedef int StackType_t; typedef int StaticQueue_t; typedef void *TaskHandle_t;
+static StaticQueue_t s_matrix_queue_struct;
+static unsigned char s_matrix_queue_storage[8];
+static StackType_t s_keyboard_task_stack[1], s_matrix_task_stack[1];
+static StaticTask_t s_keyboard_task_tcb, s_matrix_task_tcb;
+static TaskHandle_t s_keyboard_task_handle;
 static jmp_buf done;
 static void platform_init(void) { assert(!exposed); ++calibration; }
 static void led_init(void) {}
@@ -83,11 +89,11 @@ static void usb_init(void) {
 #endif
     exposed = 1;
 }
-static void *xQueueCreate(int n, size_t s) { (void)n; (void)s; return &state; }
+static void *xQueueCreateStatic(int n, size_t s, unsigned char *b, StaticQueue_t *q) { (void)n; (void)s; (void)b; (void)q; return &state; }
 static void keyboard_task(void *p) { (void)p; }
 static void matrix_task(void *p) { (void)p; }
-static int xTaskCreate(void (*f)(void *), const char *n, int s, void *p, int prio, void *h) {
-    (void)f; (void)n; (void)s; (void)p; (void)prio; (void)h; return pdPASS;
+static TaskHandle_t xTaskCreateStatic(void (*f)(void *), const char *n, int s, void *p, int prio, StackType_t *st, StaticTask_t *t) {
+    (void)f; (void)n; (void)s; (void)p; (void)prio; (void)st; return t;
 }
 static void split_init(void) {}
 static void split_common_init(void) {}

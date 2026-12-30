@@ -166,7 +166,7 @@ So 3.1 runs first. Instrumentation is READY (`HHKB_SCAN_PHASE_DIAG`
 build): VIA ids 68 discharge us, 69 settle us, 70 defer the per-key
 logic out of the window, which is a crude two-pass prototype reusing
 `s_cal_samples` as the raw buffer at no RAM cost. One flash, then
-`tools/hhkb/scan_sweep.py` sweeps every point in a single invocation
+`keyboards/hhkb_pro/tools/scan_sweep.py` sweeps every point in a single invocation
 and `--readings` adds per-cell raw ADC values to detect an analog shift.
 Image built and gate-checked: `nxmk-sweep-0b031101.hfb`, 160 tests pass.
 

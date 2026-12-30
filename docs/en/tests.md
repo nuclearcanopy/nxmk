@@ -26,17 +26,17 @@ of truth for hardware verification; it merges the former hardware test plan
 (branch `docs/hardware-test-plan`). Procedures are the session steps only:
 firmware reference material (VIA control IDs, console line formats,
 calibration mechanics, EEPROM and recovery semantics) lives in
-[VIA & debug](../../keyboards/hhkb/docs/en/via-debug.md) and is linked, not
+[VIA & debug](../../keyboards/hhkb_pro/docs/en/via.md) and is linked, not
 repeated.
 
 ## Test images and session setup
 
 **Images.** Build each image you will flash from one tree and one commit with
 only the listed flags differing
-([Build](../../keyboards/hhkb/docs/en/build.md)), patch each `.bin` into its
-own `.hfb` with `tools/hhkb/patch_hybrid_hfb.py` against your own official
+([Build](../../keyboards/hhkb_pro/docs/en/build.md)), patch each `.bin` into its
+own `.hfb` with `keyboards/hhkb_pro/tools/patch_hybrid_hfb.py` against your own official
 `HHKB800_FW_A048.hfb`
-([Install](../../keyboards/hhkb/docs/en/install.md); the patcher refuses any
+([Install](../../keyboards/hhkb_pro/docs/en/install.md); the patcher refuses any
 other stock file), and never commit or share a patched `.hfb`.
 
 | Image | Build flags | Needed for |
@@ -59,24 +59,24 @@ or the idle scan rate (idle slow-scan).
    session: a suspend during a flash is not acceptable.
 3. HHKB on a direct USB port with a data cable, USB powered. Battery and
    Bluetooth operation is out of scope: the firmware shuts USB off on battery
-   ([Config](../../keyboards/hhkb/docs/en/config.md#power-and-usb-detection)).
+   ([Config](../../keyboards/hhkb_pro/docs/en/config.md)).
 4. Flashing is slow and the total wall time is unverified. Do not unplug the
    keyboard, close the terminal or sleep the host until the flasher prints
    its result.
 5. Model check: underside label Hybrid Type-S ANSI;
-   `tools/hhkb/hhkb_flasher.py --info` must print a `PD-KB800...` model and
+   `keyboards/hhkb_pro/tools/hhkb_flasher.py --info` must print a `PD-KB800...` model and
    the container model must be `AHUX01`. Do not use `--force`, `--skip-crc`
    or `--skip-model-check`.
 6. Keep a full same-board backup (Flash, EEPROM, Option Bytes) before the
    first flash
-   ([Backup & restore](../../keyboards/hhkb/docs/en/backup-restore.md); the
+   ([Backup & restore](../../keyboards/hhkb_pro/docs/en/backup-restore.md); the
    DFU/SWD hardware procedures there are inherited from upstream and not
    re-verified) and keep the official `HHKB800_FW_A048.hfb` at hand for
    rollback. Never restore another board's EEPROM.
 7. SW5/SW6 stay OFF except in the recovery steps that say otherwise.
 8. Chromium on Linux needs the hidraw udev rule before VIA can open the
    keyboard
-   ([VIA & debug](../../keyboards/hhkb/docs/en/via-debug.md#chromium-on-linux-cannot-open-the-device)).
+   ([VIA & debug](../../keyboards/hhkb_pro/docs/en/install.md#chromium-on-linux-sees-hhkb-but-viadia-fails-to-connect)).
 9. Create the results directory for the session, for example
    `mkdir -p ~/hhkb-test/results/$(date +%F)`.
 
@@ -85,12 +85,12 @@ or the idle scan rate (idle slow-scan).
 interface is `04fe`): GET `08 00 <id>`, SET `07 00 <id> <val>`, and the reply
 carries the value (or a 28-char string) from byte 3
 (`via_custom_value_command_kb`). Control names and IDs are listed in
-[VIA & debug](../../keyboards/hhkb/docs/en/via-debug.md#hhkb-settings-reference).
+[VIA & debug](../../keyboards/hhkb_pro/docs/en/via.md#hhkb-settings-menu).
 Sensitivity values (RT press/release, actuation, hysteresis, reset) are steps
 of 0.1 mm at 4 mm travel (value x 25 per-mille); the bottom dead zone (ID 65)
 uses the same scale, default value 5 = 0.5 mm. The `via.py` helper (see
 [Helper scripts](#helper-scripts)) wraps this channel; the VIA web app with
-`keyboards/hhkb/via.json` loaded does the same work manually.
+`keyboards/hhkb_pro/via.json` loaded does the same work manually.
 
 ## USB SOF scheduling and latency
 
@@ -107,7 +107,7 @@ uses the same scale, default value 5 = 0.5 mm. The `via.py` helper (see
 **Polling Rate Diagnostics** on. The lock can also be toggled for the session
 in VIA under Scan Rate. `HHKB_SOF_MARGIN_US` defaults to 150. Console line
 formats (`[SCAN]`, `[LAT]`, `[RATE]`) are documented in
-[VIA & debug](../../keyboards/hhkb/docs/en/via-debug.md#debug-console); keep
+[VIA & debug](../../keyboards/hhkb_pro/docs/en/debug.md); keep
 console settings identical between compared runs and ignore the first
 interval after changing anything (logging itself changes timing). Per run,
 capture 3 minutes of steady typing and 3 minutes idle (hands off) and save
@@ -123,7 +123,7 @@ Polling Rate Diagnostics is on. The console ring is 128 B and a message over
 127 B is dropped whole, which is why the line is compact. Values are
 peaks/counters for the last second and then cleared; at 12 ms or more the
 resolution is about 1 ms because the timer wraps at 16.4 ms
-(`keyboards/hhkb/stall_diag.h`).
+(`keyboards/hhkb_pro/stall_diag.h`).
 
 | Field | Meaning | Points to |
 | --- | --- | --- |
@@ -159,14 +159,14 @@ analyzer runs the captured waveforms.
 - [ ] Repeat the resting test with **EC Matrix Diagnostics** on and record any change in scan timing.
 
 **Scan recording.** Use the captures from the USB SOF section (line meanings:
-[VIA & debug](../../keyboards/hhkb/docs/en/via-debug.md#debug-console)) at
+[VIA & debug](../../keyboards/hhkb_pro/docs/en/debug.md)) at
 1000 Hz with the Rapid Trigger mode and the travel curve off and then on, and
 again with **EC Matrix Diagnostics** (ID 19) on: `work_max` must keep headroom
 below the scan period and `miss` must stay 0 in every combination. The
 diagnostics image is not needed (`HHKB_SCAN_DIAGNOSTICS` is on by default).
 
 **Calibration run.** Capture mechanics are in
-[VIA & debug](../../keyboards/hhkb/docs/en/via-debug.md#key-calibration): the
+[VIA & debug](../../keyboards/hhkb_pro/docs/en/via.md#key-calibration-process): the
 matrix reports no keys to the host while calibration runs, so keep the second
 keyboard in charge. Known hazard: the baseline can be captured too low and
 saved, and the firmware accepts it; an analysis of the failure mode is in
@@ -213,7 +213,7 @@ Repeat the full run at the 500 Hz and 1000 Hz scan-rate targets with
 
 Recovery if the baseline looks wrong: before Finish, turn ID 2 off; after a
 bad save, **Erase DMK EEPROM and restart** (IDs 37 then 38,
-[VIA & debug](../../keyboards/hhkb/docs/en/via-debug.md#reset-dmk-data-or-return-to-stock))
+[VIA & debug](../../keyboards/hhkb_pro/docs/en/backup-restore.md#restore))
 resets calibration, curve, settings, keymaps, macros and combos to defaults.
 Record which recovery you used.
 
@@ -222,7 +222,7 @@ at each stage, all `[CAL]` lines, the mute duration, the 500/1000 Hz runs
 with diagnostics on and off, and any scan-timing change with ID 19 on.
 
 **Idle slow-scan (optional `HHKB_IDLE_SLOW_SCAN=1` image).** Behaviour from
-the code (`keyboards/hhkb/config.h`, `modules/ec/idle_scan.h`,
+the code (`keyboards/hhkb_pro/config.h`, `modules/ec/idle_scan.h`,
 `modules/ec/matrix.c`): after `HHKB_IDLE_TIMEOUT_S` (180 s) with no key
 activity the matrix scans once per `HHKB_IDLE_SLOW_SCAN_PERIOD_MS` (50 ms,
 about 20 Hz) instead of the configured rate. The first press ends slow mode
@@ -261,7 +261,7 @@ the camera result or "not measured".
 
 **Chatter check.** Set Rapid Trigger mode (ID 3) to Full board (2), or 7 keys
 (1) when the keys under test are in that cluster (labels and ranges:
-[VIA & debug](../../keyboards/hhkb/docs/en/via-debug.md#hhkb-settings-reference)),
+[VIA & debug](../../keyboards/hhkb_pro/docs/en/via.md#hhkb-settings-menu)),
 RT press sensitivity (ID 4) and RT release sensitivity (ID 11) to 5 (0.5 mm),
 and leave Bottom dead zone (ID 65) at its default 5 (0.5 mm) unless you are
 deliberately testing something else. Read every value back and record it.
@@ -346,14 +346,14 @@ after wake.
 
 **Baseline before flashing.** Plug in the keyboard and find out what is
 running: `lsusb | grep -i -E '04fe|cafe'` and
-`uv run --with hidapi python3 tools/hhkb/hhkb_flasher.py --info`.
+`uv run --with hidapi python3 keyboards/hhkb_pro/tools/hhkb_flasher.py --info`.
 
 - `04fe:...` with `--info` working: stock (or Bank 1) is running. Record the
   model and the version fields the flasher prints.
 - `cafe:4014`: nxmk is already running (`--info` cannot see it). Record the
   version string (ID 28) and every control value on each VIA HHKB Settings
   page (IDs in
-  [VIA & debug](../../keyboards/hhkb/docs/en/via-debug.md#hhkb-settings-reference))
+  [VIA & debug](../../keyboards/hhkb_pro/docs/en/via.md#hhkb-settings-menu))
   plus a screenshot per page. Calibration and settings live in EEPROM and
   survive a Bank 1 return, but note them anyway.
 
@@ -364,14 +364,14 @@ Save `lsusb -v -d cafe:4014` (or `04fe`) output into the results directory.
 only sees the PFU interface (`04fe`): if nxmk is running, put the keyboard
 into Bank 1 first, either the VIA route (SW6 OFF: **Arm reset / stock
 recovery** ID 37, then **Return to stock Bank 1** ID 64,
-[VIA & debug](../../keyboards/hhkb/docs/en/via-debug.md#reset-dmk-data-or-return-to-stock))
-or the SW6 route ([Install](../../keyboards/hhkb/docs/en/install.md)). Both
+[VIA & debug](../../keyboards/hhkb_pro/docs/en/backup-restore.md#restore))
+or the SW6 route ([Install](../../keyboards/hhkb_pro/docs/en/install.md)). Both
 routes erase the first 128-byte page of Bank 2, so the keyboard types nothing
 until the next flash. Then run the Python or browser flasher as in
-[Install](../../keyboards/hhkb/docs/en/install.md), for example:
+[Install](../../keyboards/hhkb_pro/docs/en/install.md), for example:
 
 ```bash
-uv run --with hidapi python3 tools/hhkb/hhkb_flasher.py keyboards/hhkb/local/nxmk_hybrid.hfb 2>&1 \
+uv run --with hidapi python3 keyboards/hhkb_pro/tools/hhkb_flasher.py keyboards/hhkb_pro/local/nxmk_hybrid.hfb 2>&1 \
   | tee ~/hhkb-test/results/$(date +%F)/flash-release.log
 ```
 
@@ -382,7 +382,7 @@ device after reboot.` If it says `No final acknowledgement` the result is
 unconfirmed: continue with the checks below, do not reflash blindly. The
 post-flash check waits only about 15 s before printing `Verified DMK device
 (0xCAFE:0x4014)`; check `lsusb` for `cafe:4014` yourself before concluding.
-End state: `cafe:4014` enumerates, VIA opens with `keyboards/hhkb/via.json`
+End state: `cafe:4014` enumerates, VIA opens with `keyboards/hhkb_pro/via.json`
 loaded, the version string matches the build, typing works.
 
 **STOP** if the keyboard does not enumerate as `cafe:4014` after 60 s: do not
@@ -401,12 +401,12 @@ power-cycle repeatedly; go to Rollback below.
 | g | Change one setting, wait for the Settings EEPROM label `Saved (compressed)`, replug | the setting persists | before/after |
 
 Do not unplug while the EEPROM status is not `Saved (compressed)`
-([VIA & debug](../../keyboards/hhkb/docs/en/via-debug.md#eeprom-storage)).
+([VIA & debug](../../keyboards/hhkb_pro/docs/en/config.md#compressed-eeprom-storage)).
 
 **Rollback and recovery** (only the routes in
-[Install](../../keyboards/hhkb/docs/en/install.md),
-[VIA & debug](../../keyboards/hhkb/docs/en/via-debug.md) and
-[Backup & restore](../../keyboards/hhkb/docs/en/backup-restore.md)):
+[Install](../../keyboards/hhkb_pro/docs/en/install.md),
+[VIA & debug](../../keyboards/hhkb_pro/docs/en/via.md) and
+[Backup & restore](../../keyboards/hhkb_pro/docs/en/backup-restore.md)):
 
 - **Previous nxmk image:** into Bank 1 (VIA IDs 37 then 64 with SW6 OFF, or
   the SW6 route if VIA is unusable), then flash the earlier `.hfb` as above.
@@ -430,7 +430,7 @@ Do not unplug while the EEPROM status is not `Saved (compressed)`
 - **Power cut during a settings save** (checklist item above): only on a
   disposable setup with SWD recovery ready; confirm that a valid previous or
   new configuration returns (writes are atomic snapshots, see
-  [VIA & debug](../../keyboards/hhkb/docs/en/via-debug.md#eeprom-storage)).
+  [VIA & debug](../../keyboards/hhkb_pro/docs/en/config.md#compressed-eeprom-storage)).
 
 **Record.** The flasher log and transfer seconds, the baseline capture, the
 smoke results, the scenario or route used for every recovery step, its
@@ -537,7 +537,7 @@ a registered function pointer `usb_set_keyboard_resume_cb`, behavior
 unchanged). Image `~/hhkb-test/images/nxmk-wake-test.hfb`, sha256
 `9d5d8420e13bf33926b3401dd00b46840fe3facc74bb173fec30a9f5c8936240`, 282672
 bytes; `nxmk-wake-test.bin` sha256 `25b83a47`. Flashed 2026-11-27 with
-`tools/hhkb/hhkb_flasher.py`, 165.08 s, device re-enumerated as `cafe:4014`,
+`keyboards/hhkb_pro/tools/hhkb_flasher.py`, 165.08 s, device re-enumerated as `cafe:4014`,
 VIA protocol 0x000C. Runtime identification: VIA custom value id 28 returns
 "26.11.27-b154d9f"; USB serial `26.11.27-b154d9f`. The raw logs referenced
 below live outside the repository (`/tmp/opencode/`, `~/hhkb-test/`), so
@@ -574,7 +574,7 @@ switches are healthy.
 
 Mechanism (source review at `4606470b`): every counted scan accumulates per
 cell, so "cell never sampled" is ruled out. The per-window cell gate in
-`keyboards/hhkb/modules/ec/ec_settings.c` (around lines 1150-1157) rejects a
+`keyboards/hhkb_pro/modules/ec/ec_settings.c` (around lines 1150-1157) rejects a
 cell when `|mean(last8) - mean(first8)| > max(8, mean/64)` or
 `max-min > 64` (`CAL_DRIFT_ABS`, `CAL_DRIFT_MEAN_DIV`, `CAL_SPREAD_MAX` are
 unmeasured placeholders, as `docs/analysis/calibration-sag.md` notes). One
@@ -608,7 +608,7 @@ console listener truncated `/tmp/opencode/cal-step2.raw`; only
 Same image (sha256 `9d5d8420...` above), 2026-11-27 evening. Method note:
 values are 0.1 mm units on VIA channel 0 (0.4 mm = 4); RT press/release are
 the `s_rt_cfg` values reached through `hhkb_rt_get`/`hhkb_rt_set`
-(`keyboards/hhkb/modules/ec/ec_settings.c`).
+(`keyboards/hhkb_pro/modules/ec/ec_settings.c`).
 
 | Setting | ID | Value | Result |
 | --- | --- | --- | --- |
@@ -619,7 +619,7 @@ the `s_rt_cfg` values reached through `hhkb_rt_get`/`hhkb_rt_set`
 | Classic release hysteresis | 5 | 4 (0.4 mm) | unchanged |
 
 The seven RT keys are `W A S D Space LShift LAlt` (`HHKB_RT_KEYS` in
-`keyboards/hhkb/modules/ec/rt_keymask.h` with the LAYOUT mapping).
+`keyboards/hhkb_pro/modules/ec/rt_keymask.h` with the LAYOUT mapping).
 
 RT release hysteresis swept at RT press 1.3 mm: 0.5 mm clean, 0.4 mm clean,
 0.3 mm produced chatter on quick taps of `W A S D` and `Space`. The floor is
@@ -640,7 +640,7 @@ a flash as long as the settings region is not erased.
 - The claim that the keyboard kept typing during a calibration pass could not
   be reproduced or explained in source: the single key-event producer
   suppresses publication while `s_calibration_mode` is true
-  (`keyboards/hhkb/modules/ec/matrix.c`, around lines 315-336) and the same
+  (`keyboards/hhkb_pro/modules/ec/matrix.c`, around lines 315-336) and the same
   flag gates peak recording in the same task iteration, so sustained typing
   during live `[CAL]` recording is a logical contradiction. Unconfirmed; not
   a documented defect.
@@ -648,7 +648,7 @@ a flash as long as the settings region is not erased.
 ### Second image, capture retry: calibration PARTIAL, runtime wake PASS, S3 wake FAIL (host EC storm)
 
 Built from `test/remote-wakeup` `4606470b` plus the working-tree capture-retry
-changes in `keyboards/hhkb/modules/ec/ec_settings.c` (per-key retry,
+changes in `keyboards/hhkb_pro/modules/ec/ec_settings.c` (per-key retry,
 `CAL_UNSTABLE_LIMIT 3`, press gate at
 `TOPRE_TYPICAL_TRAVEL_COUNTS/4`, release at /8; `CAL_SETTLE_SCANS 16` was
 already in `4606470b`). Image `~/hhkb-test/images/nxmk-cal-retry.hfb`, sha256
@@ -701,7 +701,7 @@ KEY_Q downs at 21:34:58, about 2 ms apart, matching the earlier triple at
 keys (the user's diagnosis: weak sensors), not a firmware defect in the scan or
 report path. The classic scan path applies a chatter lockout through
 `rt_lockout`, and `lock_scans[4] = 15` at 1000 Hz
-(`keyboards/hhkb/modules/ec/classic_matrix.c`, around lines 174 and 380-382), so
+(`keyboards/hhkb_pro/modules/ec/classic_matrix.c`, around lines 174 and 380-382), so
 the matrix path cannot emit edges 2 ms apart; the burst is therefore
 sensor-level, not scan-level. No further work is planned on this.
 

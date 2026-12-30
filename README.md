@@ -19,8 +19,8 @@ Output: `build/hhkb-script/nxmk_hhkb_stm32l072.bin`.
 ## Layout
 
 - `dmk_core/` shared firmware core
-- `platforms/stm32l072/` MCU platform (CMSIS/LL drivers, FreeRTOS port, linker script)
+- `keyboards/hhkb_pro/modules/stm32/` MCU platform (CMSIS/LL drivers, FreeRTOS port, linker script)
 - `lib/freertos`, `lib/tinyusb` vendored libraries
-- `keyboards/hhkb/` HHKB firmware modules, VIA/Vial definitions and [docs](keyboards/hhkb/README.md)
-- `tools/hhkb/` flasher and Hybrid patcher, `tools/vial/` layout generation, `tools/nxmk/` image gates
+- `keyboards/hhkb_pro/` HHKB firmware modules, VIA/Vial definitions and [docs](keyboards/hhkb_pro/README.md)
+- `keyboards/hhkb_pro/tools/` flasher and Hybrid patcher, `tools/vial/` layout generation, `tools/nxmk/` image gates
 - `tests/` host tests: `bash tests/run_all_tests.sh` (see [tests/README.md](tests/README.md))

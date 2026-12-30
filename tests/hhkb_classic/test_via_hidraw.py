@@ -7,7 +7,7 @@ from pathlib import Path
 
 from .hhkb_helpers import ROOT
 
-sys.path.insert(0, str(ROOT / "tools/hhkb"))
+sys.path.insert(0, str(ROOT / "keyboards/hhkb_pro/tools"))
 import via_hidraw
 
 

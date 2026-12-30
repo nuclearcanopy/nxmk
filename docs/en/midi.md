@@ -1,6 +1,6 @@
-🌐 **Language / Язык:** [English](midi.md) | [Русский](../ru/midi.md)
+**Language / Язык:** [English](midi.md) | [Русский](../ru/midi.md)
 
-📖 **Documentation / Документация:** [Build](build.md) • [Config](config.md) • [Keycodes](keycodes.md) • [Keymap](keymap.md) • [Pins](pins.md) • [Vial](vial.md) • [Modules](modules.md) • [MIDI](midi.md) • [Wizard](https://htmlpreview.github.io/?https://github.com/aroum/dmk/blob/main/editor/wizard.html)
+**Documentation / Документация:** [Build](build.md) • [Config](config.md) • [Keycodes](keycodes.md) • [Keymap](keymap.md) • [Pins](pins.md) • [VIA/DIA/Vial](vial.md) • [DIA](dia.md) • [Modules](modules.md) • [MIDI](midi.md) • [Wizard](https://aroum.github.io/dmk/wizard/)
 
 ---
 
@@ -12,7 +12,7 @@ The firmware supports sending MIDI messages (Notes, Control Change, Pitch Bend, 
 
 MIDI support is flexible and can be customized in the keyboard's `config.h` using the following definitions:
 
-- `#define MIDI_USB`: Enables USB MIDI class support (via unified TinyUSB across all microcontrollers: RP2040, RP2350, nRF52840, Milandr K1986BE92FI/QI, Baikal).
+- `#define MIDI_USB` (or `#define MIDI_ENABLE`, `#define MIDI_JACK`, or `-DMIDI=ON` in CMake): Enables USB MIDI class support (via unified TinyUSB across all microcontrollers: RP2040, RP2350, nRF52840, Milandr K1986BE92FI/QI, Baikal).
 - **MIDI Jack Module (`keyboards/omsk/modules/midi_jack`)**: Modular physical MIDI port (DIN-5 / TRS Jack) support over hardware UART (31250 baud). Automatically included when building `omsk` or manually via `-m midi_jack`.
 - `#define MIDI_THRU`: (When using the MIDI Jack module) automatically forwards incoming MIDI bytes from the input port to the output port.
 
@@ -32,6 +32,10 @@ Example build command for `omsk` (MIDI Jack module is auto-discovered):
 ```
 
 If neither `MIDI_USB` nor a MIDI module is enabled, all MIDI features and descriptors are omitted, keeping the core binary size as small as possible.
+
+### HHKB Professional Classic MIDI Layout
+
+See [USB MIDI for HHKB Professional Classic](../../keyboards/hhkb_pro/docs/en/midi.md) for build commands, ANSI and JIS layout diagrams, and optional piezo sound.
 
 ### Mapping Fixed MIDI CC Values to Keys
 
@@ -55,7 +59,7 @@ MIDI_CC_X_TOGGLE(12),  // Toggles state of CC 12 (127 -> 0 -> 127) on press
 
 ## MIDI Keycodes
 
-Standard MIDI keycodes are supported (corresponding to QMK MIDI):
+Standard MIDI keycodes are supported:
 
 - **Notes**: `MIDI_NOTE_C_0` to `MIDI_NOTE_B_5` (6 octaves of notes, dynamically transposed by octave/transpose controls).
 - **Octave Controls**: `MIDI_OCTAVE_DOWN` / `MIDI_OCTAVE_UP` and direct octave selection (`MIDI_OCTAVE_N2` to `7`).
@@ -67,20 +71,20 @@ Standard MIDI keycodes are supported (corresponding to QMK MIDI):
   - `MIDI_SUSTAIN` / `MIDI_PORTAMENTO` / `MIDI_SOSTENUTO` / `MIDI_SOFT` / `MIDI_LEGATO`: Standard MIDI pedals / CC actions.
   - `MIDI_PITCH_BEND_DOWN` / `MIDI_PITCH_BEND_UP`: Pitch bend wheel simulation.
 
-## Advanced MIDI & Vial Integration
+## Advanced MIDI & DIA/VIA/Vial Integration
 
-Advanced MIDI mapping is fully integrated with **Vial**.
+Advanced MIDI mapping is fully integrated with [**DIA**](dia.md) / [**VIA / Vial**](vial.md).
 
 ### Custom MIDI CC Increment & Decrement
 
-Vial allows you to map keys or encoder rotations to increment or decrement absolute MIDI Control Change (CC) parameters:
+DIA/VIA/Vial allows you to map keys or encoder rotations to increment or decrement absolute MIDI Control Change (CC) parameters:
 
 - **MIDI CC 0-15 Inc**: `MIDI_CC_X_INC` (values `0x7E00` to `0x7E0F`)
 - **MIDI CC 0-15 Dec**: `MIDI_CC_X_DEC` (values `0x7E10` to `0x7E1F`)
 - **MIDI CC 0-15 Val 127**: `MIDI_CC_X_VAL_127` (values `0x7E20` to `0x7E2F`)
 - **MIDI CC 0-15 Toggle**: `MIDI_CC_X_TOGGLE` (values `0x7E30` to `0x7E3F`)
 
-These are available in the **Custom** tab in the Vial GUI.
+These are available in the **Custom** tab in the DIA/VIA/Vial GUI.
 
 ### Encoder Setup (Absolute CC Mode)
 
@@ -107,8 +111,8 @@ The encoder will track the absolute value of CC 10 (0 to 127, starting at 64) an
 | **Pitch Bend**          | `MIDI_PITCH_BEND_DOWN` / `MIDI_PITCH_BEND_UP`                                       | —                         | Modulates pitch downwards or upwards                    |
 | **CC Effects**          | `MIDI_SUSTAIN` / `MIDI_PORTAMENTO` / `MIDI_SOSTENUTO` / `MIDI_SOFT` / `MIDI_LEGATO` | —                         | Standard MIDI CC effect controls (pedals, legato, etc.) |
 | **Panic**               | `MIDI_ALL_NOTES_OFF`                                                                | —                         | Turns off all currently sounding notes                  |
-| **CC Increment (Vial)** | `MIDI_CC_X_INC`                                                                     | X = 0 .. 15               | Increments absolute CC X value by 1 on press            |
-| **CC Decrement (Vial)** | `MIDI_CC_X_DEC`                                                                     | X = 0 .. 15               | Decrements absolute CC X value by 1 on press            |
+| **CC Increment (DIA/VIA/Vial)** | `MIDI_CC_X_INC`                                                                     | X = 0 .. 15               | Increments absolute CC X value by 1 on press            |
+| **CC Decrement (DIA/VIA/Vial)** | `MIDI_CC_X_DEC`                                                                     | X = 0 .. 15               | Decrements absolute CC X value by 1 on press            |
 | **CC Toggle**           | `MIDI_CC_X_TOGGLE(cc)` / `MIDI_CC_X_TOGGLE`                                         | cc = 0 .. 15              | Toggles CC parameter `cc` between 127 and 0 on press    |
 | **CC Static Trigger**   | `MIDI_CC_X_VAL_127(cc)` / `MIDI_CC_X_VAL_127`                                       | cc = 0 .. 15              | Sends 127 on press, and 0 on release                    |
 | **Static CC (Key)**     | `MIDI_CC(cc, value)`                                                                | cc: 0..127, value: 0..127 | Sends `value` on press, and `0` on release              |

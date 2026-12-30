@@ -8,7 +8,7 @@ from .hhkb_helpers import ROOT, function
 
 class ScanMaskPipelineV2(unittest.TestCase):
     def test_pending_transitions(self):
-        source = (ROOT / "keyboards/hhkb/modules/ec/classic_matrix.c").read_text()
+        source = (ROOT / "keyboards/hhkb_pro/modules/ec/classic_matrix.c").read_text()
         processor = function(source, "bool scan_process_pending(")
         code = r'''
 #include <assert.h>
@@ -25,6 +25,10 @@ static rt_key_t s_rt_keys[MATRIX_COLS][MATRIX_ROWS];
 static hhkb_scan_cache_t s_scan_cache;
 static hhkb_scan_transition_t s_scan_transition[MATRIX_COLS][MATRIX_ROWS];
 static uint8_t s_waiting_count;
+static volatile uint8_t hhkb_repeat_depth[MATRIX_ROWS][MATRIX_COLS];
+static void scan_repeat_depth(const scan_pending_t *p, const rt_key_t *k, const rt_scan_cfg_t *s) {
+    (void)p; (void)k; (void)s;
+}
 PROCESSOR
 int main(void) {
     rt_cfg_t c = {.rt_enabled=true,.act_pm=500,.press_pm=50,.release_pm=100,.reset_pm=50};
@@ -58,10 +62,10 @@ int main(void) {
             exe = Path(tmp) / "pipeline"
             subprocess.run([
                 "clang", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2",
-                "-I", str(ROOT / "keyboards/hhkb/modules/ec"),
+                "-I", str(ROOT / 'modules/analog/rapid_trigger'), "-I", str(ROOT / "keyboards/hhkb_pro/modules/ec"),
                 "-I", str(ROOT / "dmk_core/include"),
                 "-DMATRIX_COLS=15", "-DMATRIX_ROWS=4", "-DHHKB_RT_KEYMASK=1",
-                str(src), str(ROOT / "keyboards/hhkb/modules/ec/rapid_trigger.c"),
+                str(src), str(ROOT / "modules/analog/rapid_trigger/rapid_trigger.c"),
                 "-o", str(exe),
             ], check=True)
             subprocess.run([str(exe)], check=True)

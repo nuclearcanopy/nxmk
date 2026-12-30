@@ -9,25 +9,25 @@ from .hhkb_helpers import ROOT
 
 class ViaRTPositionsTest(unittest.TestCase):
     def test_mode_selector_and_layout(self):
-        config = (ROOT / "keyboards/hhkb/config.h").read_text()
+        config = (ROOT / "keyboards/hhkb_pro/config.h").read_text()
         layout = config.split("#define LAYOUT {", 1)[1].split("#define LAYOUT_DEFAULT", 1)[0]
         positions = [tuple(map(int, p)) for p in re.findall(r"\{(\d+),\s*(\d+)\}", layout)]
         self.assertEqual(len(positions), 60)
         self.assertEqual(set(positions), {(r, c) for r in range(4) for c in range(15)})
 
-        definition = json.loads((ROOT / "keyboards/hhkb/via.json").read_text())
+        definition = json.loads((ROOT / "keyboards/hhkb_pro/via.json").read_text())
         rapid = next(x for x in definition["menus"][0]["content"] if x["label"] == "Rapid Trigger")
         selector = next(x for x in rapid["content"] if x["content"][0] == "id_hhkb_rapid_trigger")
         self.assertEqual(selector["type"], "dropdown")
         self.assertEqual(selector["content"], ["id_hhkb_rapid_trigger", 0, 3])
         self.assertEqual([opt[1] for opt in selector["options"]], [0, 1, 2])
 
-        # The per-key toggles (VIA IDs 68-127) are gone.
+        # The fork's old per-key toggles are gone.
         controls = [x for x in rapid["content"] if x.get("type") == "toggle"
                     and x["content"][0].startswith("id_hhkb_rt_key_")]
         self.assertEqual(controls, [])
 
-        mask_header = (ROOT / "keyboards/hhkb/modules/ec/rt_keymask.h").read_text()
+        mask_header = (ROOT / "keyboards/hhkb_pro/modules/ec/rt_keymask.h").read_text()
         defaults = mask_header.split("#define HHKB_RT_KEYS(X)", 1)[1].split("_Static_assert", 1)[0]
         default_positions = {(int(row), int(col)) for col, row in
                              re.findall(r"X\((\d+),\s*(\d+),\s*\d+\)", defaults)}
@@ -62,6 +62,8 @@ class ViaRTPositionsTest(unittest.TestCase):
                 for item in value:
                     yield from commands(item)
         all_commands = list(commands(definition["menus"]))
+        self.assertNotIn("id_hhkb_rt_key_", json.dumps(definition))
+        # Upstream reassigned ids 68-78 to SOCD and deep repeat: one control each.
         for i in range(68, 128):
-            self.assertEqual(all_commands.count((0, i)), 0)
+            self.assertLessEqual(all_commands.count((0, i)), 1)
         self.assertEqual(all_commands.count((0, 3)), 1)
